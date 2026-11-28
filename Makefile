@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 
-.PHONY: help install dev backend frontend test migrate seed
+.PHONY: help install dev backend frontend test check migrate seed
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) \
@@ -26,6 +26,19 @@ frontend: ## Start the frontend only (port 5173)
 
 test: ## Run the test suite
 	uv run pytest
+
+# The same commands, in the same order, as the Backend tests and Frontend
+# checks jobs in .github/workflows/ci.yml. Change both together.
+check: ## Run every CI gate: lint, format, types, tests, coverage, build
+	uv run ruff check .
+	uv run ruff format --check .
+	uv run pyright
+	uv run pytest --cov
+	cd frontend && npm run lint
+	cd frontend && npm run format:check
+	cd frontend && npm run typecheck
+	cd frontend && npm run test
+	cd frontend && npm run build
 
 migrate: ## Run database migrations (alembic upgrade head)
 	uv run alembic upgrade head
