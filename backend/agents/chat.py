@@ -586,12 +586,14 @@ async def stream_turn(
     wrote_text = False
 
     for attempt in range(2):
+        # The request parts are plain dicts, not the SDK's TypedDicts: typing them
+        # pushes NotRequired-key errors into every test that reads a prompt back.
         async with client.messages.stream(
             **request_params(model_key, max_tokens=_MAX_TOKENS),
-            system=system,
-            tools=tools,
-            tool_choice=tool_choice,
-            messages=messages,
+            system=system,  # pyright: ignore[reportArgumentType]
+            tools=tools,  # pyright: ignore[reportArgumentType]
+            tool_choice=tool_choice,  # pyright: ignore[reportArgumentType]
+            messages=messages,  # pyright: ignore[reportArgumentType]
         ) as stream:
             tool_name: str | None = None
             json_buf = ""

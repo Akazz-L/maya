@@ -13,7 +13,7 @@ class _Block:
 
 class _Response:
     def __init__(self, text):
-        self.content = [_Block(text)]
+        self.content: list[object] = [_Block(text)]
         self.stop_reason = "end_turn"
         stub_usage(self)
 

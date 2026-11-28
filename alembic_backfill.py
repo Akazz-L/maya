@@ -41,14 +41,17 @@ _INSERT = sa.text(
 )
 
 
-def _loads(value, default):
-    """Parse a JSON text column, tolerating NULL, empty string, and garbage."""
-    if isinstance(value, (dict, list)):
-        return value or default
-    try:
-        return json.loads(value) or default
-    except (json.JSONDecodeError, TypeError, ValueError):
-        return default
+def _loads(value) -> dict:
+    """Parse a JSON object column, tolerating NULL, empty string, and garbage.
+
+    Anything that is not an object, a JSON list included, counts as garbage.
+    """
+    if not isinstance(value, dict):
+        try:
+            value = json.loads(value)
+        except (json.JSONDecodeError, TypeError, ValueError):
+            return {}
+    return value if isinstance(value, dict) else {}
 
 
 def backfill_documents(connection) -> None:
@@ -57,7 +60,7 @@ def backfill_documents(connection) -> None:
     for project in connection.execute(_PROJECTS).all():
         rows: list[dict] = []
 
-        bible = _loads(project.bible_content, None)
+        bible = _loads(project.bible_content)
         rows.append(
             {
                 "title": "Story Bible",
@@ -70,7 +73,7 @@ def backfill_documents(connection) -> None:
             }
         )
 
-        beats = _loads(project.outline_content, {}).get("chapters") or []
+        beats = _loads(project.outline_content).get("chapters") or []
         chapters = connection.execute(_CHAPTERS, {"pid": project.id}).all()
         by_number = {c.number: c for c in chapters}
 

@@ -108,7 +108,12 @@ async def test_backfill_carries_over_summaries(db):
 
 
 @pytest.mark.asyncio
-async def test_backfill_seeds_template_for_unparseable_bible(db):
+@pytest.mark.parametrize(
+    ("bible", "outline"),
+    [("not json", ""), ('["Elena"]', '["Elena arrives"]')],
+    ids=["garbage", "json-lists"],
+)
+async def test_backfill_seeds_template_for_unparseable_bible(db, bible, outline):
     from alembic_backfill import backfill_documents
     from backend.bible_markdown import BIBLE_TEMPLATE
 
@@ -122,9 +127,9 @@ async def test_backfill_seeds_template_for_unparseable_bible(db):
     await db.execute(
         text(
             "INSERT INTO projects (id, user_id, name, bible_content, outline_content, created_at, updated_at) "
-            "VALUES (:i, :u, 'P', 'not json', '', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+            "VALUES (:i, :u, 'P', :b, :o, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
         ),
-        {"i": project_id.hex, "u": user_id.hex},
+        {"i": project_id.hex, "u": user_id.hex, "b": bible, "o": outline},
     )
     await db.commit()
 

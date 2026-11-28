@@ -78,7 +78,7 @@ async def test_a_first_digest_is_written_from_every_summary_at_once(db, folded):
         assert await ensure_digest(db, current, older, MODEL_KEY, _ignore) == "RECORD"
 
     assert write.await_count == 1
-    assert [title for title, _ in write.await_args.args[0]] == ["Ch 1", "Ch 2", "Ch 3"]
+    assert [title for title, _ in write.await_args_list[0].args[0]] == ["Ch 1", "Ch 2", "Ch 3"]
 
 
 @pytest.mark.asyncio
@@ -120,7 +120,7 @@ async def test_one_more_chapter_is_folded_in_rather_than_rebuilt(db, project, fo
         assert await ensure_digest(db, current, older, MODEL_KEY, _ignore) == "RECORD+4"
 
     assert fold.await_count == 1
-    assert fold.await_args.args[:3] == ("RECORD", "Ch 4", "summary of 4")
+    assert fold.await_args_list[0].args[:3] == ("RECORD", "Ch 4", "summary of 4")
     write.assert_not_awaited()
 
 

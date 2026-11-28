@@ -1,11 +1,12 @@
 import anthropic
+from anthropic.types import ToolParam
 
 from backend.agents.context_render import story_so_far_text
 from backend.llm import request_params, usage_from
 
 client = anthropic.AsyncAnthropic()
 
-_PLAN_TOOL = {
+_PLAN_TOOL: ToolParam = {
     "name": "create_scene_plan",
     "description": "Create a structured scene plan for a chapter",
     "input_schema": {

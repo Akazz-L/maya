@@ -128,7 +128,7 @@ async def chat_stream(
                 db,
                 document.id,
                 len(messages),
-                content,
+                content,  # pyright: ignore[reportArgumentType] - ChatBody requires content when no agent is set
                 "".join(reply).strip(),
                 proposal,
                 agent=body.agent,
