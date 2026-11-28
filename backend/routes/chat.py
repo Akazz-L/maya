@@ -141,7 +141,7 @@ async def chat_stream(
                     "usage": (await meter.snapshot()).as_dict(),
                 }
             )
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - the stream has started, so any failure goes out as an error event
             # Whatever the calls billed before failing is written before the error goes out.
             await meter.flush()
             yield sse({"type": "error", "detail": str(e)})

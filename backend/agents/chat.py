@@ -12,6 +12,7 @@ the specialist reviewers in `backend.agents.reviewers`.
 
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
+from itertools import pairwise
 
 import anthropic
 from jiter import from_json
@@ -231,7 +232,7 @@ def resolve_spans(body: str, fixes: list[dict]) -> list[tuple[int, int, int]]:
             spans.append((starts[0], starts[0] + len(find), index))
 
     spans.sort()
-    for (_, end, first), (start, _, second) in zip(spans, spans[1:]):
+    for (_, end, first), (start, _, second) in pairwise(spans):
         if start < end:
             numbers = sorted((first + 1, second + 1))
             problems.append(f"Fixes {numbers[0]} and {numbers[1]} overlap; merge them into one fix.")

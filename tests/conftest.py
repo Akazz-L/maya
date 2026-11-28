@@ -4,13 +4,12 @@ from types import SimpleNamespace
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 os.environ.setdefault("CLERK_SECRET_KEY", "sk_test_unit_tests_only")
 os.environ.setdefault("DATABASE_URL", "sqlite+aiosqlite:///:memory:")
 
 from backend.db_models import Base
-
 
 # ---------------------------------------------------------------------------
 # Async SQLite DB fixture
@@ -48,8 +47,8 @@ def fake_clerk(monkeypatch):
 @pytest_asyncio.fixture
 async def api_client(db, fake_clerk):
     """An unauthenticated client against the app, on the test database."""
-    from backend.main import app
     from backend.db import get_db
+    from backend.main import app
 
     async def override_db():
         yield db

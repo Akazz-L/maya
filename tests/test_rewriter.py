@@ -3,13 +3,12 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from tests.conftest import MODEL_KEY, stub_usage
-
 from backend.agents.rewriter import (
     RewriteTruncatedError,
     _build_rewrite_messages,
     rewriter_token_stream,
 )
+from tests.conftest import MODEL_KEY, stub_usage
 
 
 def _state(sample_bible, **over):
@@ -45,7 +44,7 @@ def test_user_content_carries_instruction_selection_and_context(sample_bible):
 
 
 def test_prompt_pins_the_reply_to_the_passage_boundaries(sample_bible):
-    system, user = _build_rewrite_messages(_state(sample_bible))
+    system, _user = _build_rewrite_messages(_state(sample_bible))
     assert "begin where the passage begins and end where the passage ends" in system
     assert "Do not repeat any of the context before or continue into the context after" in system
 
@@ -91,14 +90,11 @@ async def test_token_stream_raises_when_the_reply_is_truncated(sample_bible):
         yield stream
 
     seen = []
-    with patch("backend.agents.rewriter.client.messages.stream", new=fake_stream):
-        with pytest.raises(RewriteTruncatedError, match="shorter passage"):
-            [
-                t
-                async for t in rewriter_token_stream(
-                    _state(sample_bible), MODEL_KEY, seen.append
-                )
-            ]
+    with (
+        patch("backend.agents.rewriter.client.messages.stream", new=fake_stream),
+        pytest.raises(RewriteTruncatedError, match="shorter passage"),
+    ):
+        [t async for t in rewriter_token_stream(_state(sample_bible), MODEL_KEY, seen.append)]
 
 
 @pytest.mark.asyncio
@@ -120,8 +116,10 @@ async def test_a_truncated_rewrite_still_reports_its_usage(sample_bible):
         yield stream
 
     seen = []
-    with patch("backend.agents.rewriter.client.messages.stream", new=fake_stream):
-        with pytest.raises(RewriteTruncatedError):
-            async for _ in rewriter_token_stream(_state(sample_bible), MODEL_KEY, seen.append):
-                pass
+    with (
+        patch("backend.agents.rewriter.client.messages.stream", new=fake_stream),
+        pytest.raises(RewriteTruncatedError),
+    ):
+        async for _ in rewriter_token_stream(_state(sample_bible), MODEL_KEY, seen.append):
+            pass
     assert len(seen) == 1

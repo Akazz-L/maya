@@ -34,11 +34,11 @@ load_dotenv()
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
 
-from backend.auth import get_or_create_user  # noqa: E402
-from backend.db import get_session_factory, init_db  # noqa: E402
-from backend.db_models import Document, Project  # noqa: E402
-from backend.doc_storage import body_hash  # noqa: E402
-from backend.settings import get_clerk_secret_key  # noqa: E402
+from backend.auth import get_or_create_user
+from backend.db import get_session_factory, init_db
+from backend.db_models import Document, Project
+from backend.doc_storage import body_hash
+from backend.settings import get_clerk_secret_key
 
 # "+clerk_test" makes this a Clerk test address: on a development instance any
 # email code it is asked for (a new-device check, say) is 424242.
@@ -330,4 +330,6 @@ if __name__ == "__main__":
     try:
         asyncio.run(seed(args.email, args.password, args.project))
     except ClerkErrors as e:
-        raise SystemExit(f"Clerk refused: {'; '.join(err.message for err in e.data.errors)}")
+        raise SystemExit(
+            f"Clerk refused: {'; '.join(err.message for err in e.data.errors)}"
+        ) from None

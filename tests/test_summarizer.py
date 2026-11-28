@@ -65,6 +65,8 @@ async def test_summarize_raises_on_empty_content():
 
     empty = _Response("x")
     empty.content = []
-    with patch.object(summarizer.client.messages, "create", new=AsyncMock(return_value=empty)):
-        with pytest.raises(ValueError):
-            await summarizer.summarize_node("prose", MODEL_KEY)
+    with (
+        patch.object(summarizer.client.messages, "create", new=AsyncMock(return_value=empty)),
+        pytest.raises(ValueError),
+    ):
+        await summarizer.summarize_node("prose", MODEL_KEY)

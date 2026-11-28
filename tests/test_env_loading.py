@@ -34,6 +34,7 @@ def test_importing_an_agent_first_still_finds_the_key(tmp_path):
         env={"PATH": "/usr/bin:/bin", "PYTHONPATH": str(ROOT)},
         capture_output=True,
         text=True,
+        check=False,  # the assert below shows stderr on failure
     )
     assert result.returncode == 0, result.stderr
     assert "ok" in result.stdout

@@ -5,9 +5,10 @@ A summary the writer has edited is theirs. Nothing regenerates it behind their
 back, because a corrected continuity fact is the whole point of showing it.
 """
 
+from unittest.mock import AsyncMock, patch
+
 import pytest
 import pytest_asyncio
-from unittest.mock import AsyncMock, patch
 
 from tests.conftest import MODEL_KEY, stub_usage
 
@@ -288,7 +289,7 @@ async def test_summarizing_an_empty_chapter_is_refused(authed_client):
 
 @pytest.mark.asyncio
 async def test_the_write_view_can_list_what_the_ai_reads(chapter):
-    client, project_id, doc_id = chapter
+    client, project_id, _doc_id = chapter
     later = (
         await client.post(f"/projects/{project_id}/documents", json={"title": "Ch 2"})
     ).json()["id"]

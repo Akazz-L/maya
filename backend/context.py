@@ -166,7 +166,7 @@ async def ensure_summaries(
     # so every DB write happens after the gather returns.
     results = await asyncio.gather(*(one(d) for d in stale), return_exceptions=True)
     failure: BaseException | None = None
-    for document, result in zip(stale, results):
+    for document, result in zip(stale, results, strict=True):
         if isinstance(result, BaseException):
             failure = failure or result
             continue

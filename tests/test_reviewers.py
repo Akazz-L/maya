@@ -3,8 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from backend.agents.chat import ProposalReady, TextDelta
-from backend.agents.chat import SUGGEST_TOOL
+from backend.agents.chat import SUGGEST_TOOL, ProposalReady, TextDelta
 from backend.agents.reviewers import (
     CONTINUITY,
     REVIEW_TOOL,

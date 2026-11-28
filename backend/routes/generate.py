@@ -173,7 +173,7 @@ async def rewrite_stream(
                     "usage": (await meter.snapshot()).as_dict(),
                 }
             )
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - the stream has started, so any failure goes out as an error event
             # A truncated rewrite is still a billed call, so the usage the
             # stream reported before raising is written before the error goes out.
             await meter.flush()

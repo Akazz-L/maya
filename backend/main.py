@@ -10,20 +10,20 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
-_logger = logging.getLogger(__name__)
-
 from backend.agents.reviewers import reviewer_options
 from backend.auth import get_current_user
 from backend.bible_markdown import BIBLE_TEMPLATE
 from backend.db import get_db, init_db
 from backend.db_models import Document, Project, User
+from backend.llm import MODELS
 from backend.routes import chat as chat_routes
 from backend.routes import documents as documents_routes
-from backend.llm import MODELS
 from backend.routes import generate as generate_routes
 from backend.settings import get_clerk_authorized_parties, get_clerk_secret_key
 from backend.usage import snapshot as usage_snapshot
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
+_logger = logging.getLogger(__name__)
 
 _FRONTEND_DIR = Path(__file__).parent.parent / "frontend"
 _DIST_DIR = _FRONTEND_DIR / "dist"

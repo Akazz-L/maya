@@ -4,15 +4,15 @@ from fastapi import APIRouter, Depends, Response, status
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.context import WINDOW, digest_hash, prior_chapters, prose_mode
 from backend.db import get_db
 from backend.db_models import Document, Project
-from backend.context import WINDOW, digest_hash, prior_chapters, prose_mode
 from backend.doc_storage import (
     create_document,
     delete_document,
+    digest_status,
     get_document,
     list_documents,
-    digest_status,
     reorder_documents,
     summary_status,
     update_document,

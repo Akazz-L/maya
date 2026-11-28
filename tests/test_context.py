@@ -284,9 +284,11 @@ async def test_a_failed_summary_keeps_and_reports_the_ones_that_came_back(
         return f"sum:{text}", _usage()
 
     seen = []
-    with patch("backend.context.summarize_node", new=flaky):
-        with pytest.raises(RuntimeError, match="overloaded"):
-            await build_previous_window(db, project.id, 3, MODEL_KEY, seen.append)
+    with (
+        patch("backend.context.summarize_node", new=flaky),
+        pytest.raises(RuntimeError, match="overloaded"),
+    ):
+        await build_previous_window(db, project.id, 3, MODEL_KEY, seen.append)
     assert len(seen) == 1
 
     # Discard anything uncommitted, so what is read back is what was stored.
@@ -308,9 +310,11 @@ async def test_a_large_backfill_is_refused_rather_than_billed(db, project, summa
     prior = await prior_chapters(db, project.id, 99)
 
     summarizer = _summarizer()
-    with patch("backend.context.summarize_node", new=summarizer):
-        with pytest.raises(HTTPException) as exc:
-            await ensure_summaries(db, prior, MODEL_KEY, _ignore)
+    with (
+        patch("backend.context.summarize_node", new=summarizer),
+        pytest.raises(HTTPException) as exc,
+    ):
+        await ensure_summaries(db, prior, MODEL_KEY, _ignore)
     assert exc.value.status_code == 409
     assert str(len(prior)) in exc.value.detail
     summarizer.assert_not_awaited()

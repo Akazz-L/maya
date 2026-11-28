@@ -252,9 +252,9 @@ async def test_summaries_stay_metered_when_the_generation_after_them_fails(
             f"backend.routes.generate.{agent}",
             new=AsyncMock(side_effect=RuntimeError("model exploded")),
         ),
+        pytest.raises(RuntimeError, match="model exploded"),
     ):
-        with pytest.raises(RuntimeError, match="model exploded"):
-            await client.post(f"/projects/{project_id}/documents/{doc_id}/{path}")
+        await client.post(f"/projects/{project_id}/documents/{doc_id}/{path}")
 
     assert await _operations(db) == ["summarize"]
 

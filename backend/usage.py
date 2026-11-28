@@ -9,7 +9,7 @@ import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from decimal import Decimal
 
 from fastapi import Depends, HTTPException
@@ -26,7 +26,7 @@ _MICRO = Decimal(1_000_000)
 
 
 def month_start(now: datetime) -> datetime:
-    return now.astimezone(timezone.utc).replace(
+    return now.astimezone(UTC).replace(
         day=1, hour=0, minute=0, second=0, microsecond=0
     )
 
@@ -75,7 +75,7 @@ def budget_micro_usd(user: User) -> int:
 
 
 async def spent_micro_usd(db: AsyncSession, user_id: uuid.UUID, now: datetime | None = None) -> int:
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     result = await db.execute(
         select(func.coalesce(func.sum(UsageEvent.cost_micro_usd), 0)).where(
             UsageEvent.user_id == user_id,
@@ -86,7 +86,7 @@ async def spent_micro_usd(db: AsyncSession, user_id: uuid.UUID, now: datetime | 
 
 
 async def snapshot(db: AsyncSession, user: User, now: datetime | None = None) -> UsageSnapshot:
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     spent = await spent_micro_usd(db, user.id, now)
     budget = budget_micro_usd(user)
     # A zero or negative budget means no AI at all, rather than a division by zero.
