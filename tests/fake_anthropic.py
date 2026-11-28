@@ -1,0 +1,175 @@
+"""Anthropic's Messages API, faked at the HTTP boundary.
+
+The agents keep real `anthropic.AsyncAnthropic` clients and only the transport
+under them is swapped, so the SDK's own SSE parsing and message accumulation run
+as they do in production. A test scripts the replies it cares about; any other
+request gets a default reply shaped to what it asked for.
+"""
+
+import json
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import anthropic
+import httpx
+
+_BACKEND = Path(__file__).parent.parent / "backend"
+
+#: What the planner's forced tool call returns when a test does not script one.
+DEFAULT_PLAN = {
+    "goal": "Elena reaches the Citadel",
+    "pov_character": "Elena",
+    "location": "The Citadel gates",
+    "beats": ["She arrives", "She is refused"],
+    "sensory_anchor": "Cold iron",
+    "opening_image": "The gates at dusk",
+    "closing_image": "The gates shut",
+}
+
+
+@dataclass
+class Reply:
+    """One assistant message: sent as SSE when the request streams, as JSON when not."""
+
+    text: list[str] = field(default_factory=list)
+    #: (name, input) of a tool call after the text.
+    tool: tuple[str, dict] | None = None
+    stop_reason: str = "end_turn"
+    input_tokens: int = 100
+    output_tokens: int = 50
+    #: Send this many SSE events, then an `overloaded_error` in place of the rest.
+    fail_after: int | None = None
+
+    def message(self, model: str) -> dict:
+        content = [{"type": "text", "text": "".join(self.text)}] if self.text else []
+        if self.tool:
+            name, tool_input = self.tool
+            content.append(
+                {"type": "tool_use", "id": "toolu_fake", "name": name, "input": tool_input}
+            )
+        return {
+            "id": "msg_fake",
+            "type": "message",
+            "role": "assistant",
+            "model": model,
+            "content": content,
+            "stop_reason": self.stop_reason,
+            "stop_sequence": None,
+            "usage": {"input_tokens": self.input_tokens, "output_tokens": self.output_tokens},
+        }
+
+    def events(self, model: str) -> list[dict]:
+        start = {**self.message(model), "content": [], "stop_reason": None}
+        start["usage"] = {"input_tokens": self.input_tokens, "output_tokens": 0}
+        events = [{"type": "message_start", "message": start}]
+        index = 0
+        if self.text:
+            events.append(_block_start(index, {"type": "text", "text": ""}))
+            events += [_delta(index, {"type": "text_delta", "text": t}) for t in self.text]
+            events.append({"type": "content_block_stop", "index": index})
+            index += 1
+        if self.tool:
+            name, tool_input = self.tool
+            raw = json.dumps(tool_input)
+            events.append(
+                _block_start(
+                    index, {"type": "tool_use", "id": "toolu_fake", "name": name, "input": {}}
+                )
+            )
+            # Small fragments, as the API sends them, so partial-JSON parsing is exercised.
+            events += [
+                _delta(index, {"type": "input_json_delta", "partial_json": raw[i : i + 12]})
+                for i in range(0, len(raw), 12)
+            ]
+            events.append({"type": "content_block_stop", "index": index})
+        events.append(
+            {
+                "type": "message_delta",
+                "delta": {"stop_reason": self.stop_reason, "stop_sequence": None},
+                "usage": {"output_tokens": self.output_tokens},
+            }
+        )
+        events.append({"type": "message_stop"})
+        if self.fail_after is not None:
+            overloaded = {
+                "type": "error",
+                "error": {"type": "overloaded_error", "message": "Overloaded"},
+            }
+            events = events[: self.fail_after] + [overloaded]
+        return events
+
+    def sse(self, model: str) -> bytes:
+        return "".join(
+            f"event: {e['type']}\ndata: {json.dumps(e)}\n\n" for e in self.events(model)
+        ).encode()
+
+
+def _block_start(index: int, block: dict) -> dict:
+    return {"type": "content_block_start", "index": index, "content_block": block}
+
+
+def _delta(index: int, delta: dict) -> dict:
+    return {"type": "content_block_delta", "index": index, "delta": delta}
+
+
+def _default_reply(request: dict) -> Reply:
+    choice = request.get("tool_choice") or {}
+    if choice.get("type") == "tool" and choice.get("name") == "create_scene_plan":
+        return Reply(tool=("create_scene_plan", DEFAULT_PLAN))
+    return Reply(text=["Noted."])
+
+
+class FakeAnthropic:
+    def __init__(self):
+        #: The body of every Messages API call, in order.
+        self.calls: list[dict] = []
+        self._script: list[Reply] = []
+
+    def reply(self, *replies: Reply) -> None:
+        """Answer the next calls with these, in order; later calls get the default."""
+        self._script.extend(replies)
+
+    def handle(self, request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/v1/messages", f"unexpected API call: {request.url}"
+        body = json.loads(request.content)
+        self.calls.append(body)
+        reply = self._script.pop(0) if self._script else _default_reply(body)
+        if body.get("stream"):
+            return httpx.Response(
+                200, headers={"content-type": "text/event-stream"}, content=reply.sse(body["model"])
+            )
+        return httpx.Response(200, json=reply.message(body["model"]))
+
+
+def client_modules() -> list:
+    """Every backend module holding an Anthropic client, once the app is imported."""
+    import backend.main  # noqa: F401  (imports every agent, so every client exists)
+
+    return [
+        module
+        for name, module in sorted(sys.modules.items())
+        if name.startswith("backend.")
+        and isinstance(getattr(module, "client", None), anthropic.AsyncAnthropic)
+    ]
+
+
+def modules_constructing_a_client() -> set[str]:
+    """Backend modules whose source builds an Anthropic client, by dotted name."""
+    return {
+        ".".join(path.relative_to(_BACKEND.parent).with_suffix("").parts)
+        for path in _BACKEND.rglob("*.py")
+        if "Anthropic(" in path.read_text()
+    }
+
+
+def install(monkeypatch) -> FakeAnthropic:
+    fake = FakeAnthropic()
+    client = anthropic.AsyncAnthropic(
+        api_key="sk-ant-test",
+        max_retries=0,
+        http_client=httpx.AsyncClient(transport=httpx.MockTransport(fake.handle)),
+    )
+    for module in client_modules():
+        monkeypatch.setattr(module, "client", client)
+    return fake
