@@ -24,10 +24,19 @@ dev = [
     "pytest-asyncio>=0.23.0",
     "ruff>=0.17.6",
     "pyright>=1.1.414",
+    "pytest-cov>=7.1.0",
 ]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+
+[tool.coverage.run]
+source = ["backend", "alembic_backfill"]
+branch = true
+
+[tool.coverage.report]
+# Just under the 88.46% measured when this floor was set. Raise it as coverage grows.
+fail_under = 88
 
 [tool.pyright]
 # A suppression that no longer suppresses anything fails the check.
