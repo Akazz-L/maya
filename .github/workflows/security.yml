@@ -1,0 +1,71 @@
+name: Security
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  # New advisories land against an unchanged lockfile, so scan weekly too.
+  schedule:
+    - cron: "0 6 * * 1"
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  pip-audit:
+    name: Python dependency audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.0
+
+      # Audits exactly what uv.lock pins; --locked fails on a drifted lock.
+      # `shell: bash` adds pipefail, so a failed export cannot pass as clean.
+      - name: Audit locked dependencies
+        shell: bash
+        run: >-
+          uv export --locked --all-groups --no-emit-project --format requirements-txt --quiet
+          | uvx pip-audit==2.10.1 --strict --require-hashes --disable-pip -r /dev/stdin
+
+  npm-audit:
+    name: npm dependency audit
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      # Reads package-lock.json only, so no install and no setup-node needed.
+      - name: Audit locked dependencies
+        run: npm audit --audit-level=high
+
+  gitleaks:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    env:
+      GITLEAKS_VERSION: 8.30.1
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+
+      # The release binary scans the whole history on every event; the
+      # gitleaks action only scans a PR's own commits.
+      - name: Install gitleaks
+        working-directory: ${{ runner.temp }}
+        run: |
+          tarball="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSfLO "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${tarball}"
+          echo "${GITLEAKS_SHA256}  ${tarball}" | sha256sum -c -
+          tar -xzf "${tarball}" gitleaks
+
+      - name: Scan full history
+        run: $RUNNER_TEMP/gitleaks git --redact --verbose .
