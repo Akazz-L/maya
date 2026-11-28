@@ -10,9 +10,7 @@ from backend.llm import Usage
 
 def _parse_sse(text: str) -> list[dict]:
     return [
-        json.loads(chunk.replace("data: ", ""))
-        for chunk in text.split("\n\n")
-        if chunk.strip()
+        json.loads(chunk.replace("data: ", "")) for chunk in text.split("\n\n") if chunk.strip()
     ]
 
 
@@ -84,9 +82,9 @@ async def test_plan_passes_the_bible_document_body(chapter, sample_scene_plan):
 @pytest.mark.asyncio
 async def test_plan_on_a_note_returns_400(authed_client):
     client, project_id = authed_client
-    note = (
-        await client.post(f"/projects/{project_id}/documents", json={"kind": "note"})
-    ).json()["id"]
+    note = (await client.post(f"/projects/{project_id}/documents", json={"kind": "note"})).json()[
+        "id"
+    ]
     resp = await client.post(f"/projects/{project_id}/documents/{note}/plan")
     assert resp.status_code == 400
 
@@ -112,7 +110,9 @@ async def test_the_check_and_revise_routes_are_gone(chapter, path):
 
 
 @pytest.mark.asyncio
-async def test_generation_uses_preceding_chapter_summaries(chapter, sample_scene_plan, summaries_mode):
+async def test_generation_uses_preceding_chapter_summaries(
+    chapter, sample_scene_plan, summaries_mode
+):
     client, project_id, doc_id = chapter
     # A chapter before this one, with prose to summarize.
     earlier = (
@@ -134,7 +134,10 @@ async def test_generation_uses_preceding_chapter_summaries(chapter, sample_scene
 
     planner = AsyncMock(return_value={"scene_plan": sample_scene_plan, "usage": Usage()})
     with (
-        patch("backend.context.summarize_node", new=AsyncMock(return_value=("Elena departed.", Usage()))),
+        patch(
+            "backend.context.summarize_node",
+            new=AsyncMock(return_value=("Elena departed.", Usage())),
+        ),
         patch("backend.routes.generate.planner_node", new=planner),
     ):
         await client.post(f"/projects/{project_id}/documents/{doc_id}/plan")
@@ -280,9 +283,9 @@ async def test_rewrite_stream_reports_a_truncated_reply_as_an_error(chapter):
 @pytest.mark.asyncio
 async def test_rewrite_stream_on_a_note_returns_400(authed_client):
     client, project_id = authed_client
-    note = (
-        await client.post(f"/projects/{project_id}/documents", json={"kind": "note"})
-    ).json()["id"]
+    note = (await client.post(f"/projects/{project_id}/documents", json={"kind": "note"})).json()[
+        "id"
+    ]
     resp = await client.post(
         f"/projects/{project_id}/documents/{note}/rewrite/stream",
         json={"instruction": "tighten", "selection": "Some prose."},
@@ -301,7 +304,5 @@ async def test_rewrite_stream_on_a_note_returns_400(authed_client):
 )
 async def test_rewrite_stream_rejects_empty_input(chapter, body):
     client, project_id, doc_id = chapter
-    resp = await client.post(
-        f"/projects/{project_id}/documents/{doc_id}/rewrite/stream", json=body
-    )
+    resp = await client.post(f"/projects/{project_id}/documents/{doc_id}/rewrite/stream", json=body)
     assert resp.status_code == 422

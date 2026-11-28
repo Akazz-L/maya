@@ -15,6 +15,7 @@ from backend.db_models import Base
 # Async SQLite DB fixture
 # ---------------------------------------------------------------------------
 
+
 @pytest_asyncio.fixture
 async def db():
     engine = create_async_engine("sqlite+aiosqlite:///:memory:", echo=False)
@@ -79,6 +80,7 @@ async def authed_client(api_client):
 # ---------------------------------------------------------------------------
 # Shared data fixtures
 # ---------------------------------------------------------------------------
+
 
 @pytest.fixture
 def sample_bible():

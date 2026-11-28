@@ -262,14 +262,10 @@ async def _clerk_user_id(email: str, password: str) -> str:
         found = await clerk.users.list_async(request={"email_address": [email]})
         if found:
             user = found[0]
-            await clerk.users.update_async(
-                user_id=user.id, password=password
-            )
+            await clerk.users.update_async(user_id=user.id, password=password)
             print(f"Reusing Clerk user {email} (password reset)")
             return user.id
-        user = await clerk.users.create_async(
-            email_address=[email], password=password
-        )
+        user = await clerk.users.create_async(email_address=[email], password=password)
         print(f"Created Clerk user {email}")
         return user.id
 
@@ -318,7 +314,9 @@ async def seed(email: str, password: str, project_name: str) -> None:
     if "+clerk_test" in email:
         print("If Clerk asks for an email code, it is 424242.")
     print("Then: Chapter 3 tests Generate Plan and the chat, Chapter 2 tests drafting")
-    print("from a saved plan, and Chapter 1 tests Check. Generation needs ANTHROPIC_API_KEY in .env.")
+    print(
+        "from a saved plan, and Chapter 1 tests Check. Generation needs ANTHROPIC_API_KEY in .env."
+    )
 
 
 if __name__ == "__main__":

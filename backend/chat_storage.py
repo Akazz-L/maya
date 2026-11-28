@@ -125,8 +125,7 @@ async def resolve_proposal(
     message.proposal = {
         **proposal,
         "suggestions": [
-            {**s, "outcome": outcome} if i in set(targets) else s
-            for i, s in enumerate(suggestions)
+            {**s, "outcome": outcome} if i in set(targets) else s for i, s in enumerate(suggestions)
         ],
     }
     await db.commit()

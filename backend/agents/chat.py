@@ -36,6 +36,7 @@ _CACHED = {"type": "ephemeral", "ttl": "1h"}
 
 SEVERITIES = ["critical", "minor", "style"]
 
+
 def suggest_tool(*, rate_severity: bool = False) -> dict:
     """The one tool that proposes localized fixes, shared by the chat and by
     every specialist reviewer, so a proposal has one shape however it was asked
@@ -95,9 +96,9 @@ TOOLS = [
     {
         "name": "write_draft",
         "description": (
-            "Propose new prose for the chapter. Use mode \"replace\" for a first draft, a draft "
+            'Propose new prose for the chapter. Use mode "replace" for a first draft, a draft '
             "from the scene plan, or a rewrite of the whole chapter; `text` is then the complete "
-            "chapter. Use mode \"append\" to continue the chapter; `text` is then only the new "
+            'chapter. Use mode "append" to continue the chapter; `text` is then only the new '
             "prose that follows the existing text. The writer reviews the proposal before it "
             "changes anything."
         ),
@@ -130,8 +131,8 @@ _SYSTEM_RULES = (
     "that prose's voice and pick up where it leaves off.\n\n"
     "To change the chapter:\n"
     "- For a first draft, a draft from the scene plan, or a rewrite of the whole chapter, "
-    "call write_draft with mode \"replace\".\n"
-    "- To continue the chapter, call write_draft with mode \"append\" and only the new prose.\n"
+    'call write_draft with mode "replace".\n'
+    '- To continue the chapter, call write_draft with mode "append" and only the new prose.\n'
     "- For targeted changes to existing prose, call suggest_fixes. Copy each `find` exactly from "
     "the current chapter text, long enough to match exactly once, and keep each fix as small as "
     "the change allows.\n"
@@ -235,7 +236,9 @@ def resolve_spans(body: str, fixes: list[dict]) -> list[tuple[int, int, int]]:
     for (_, end, first), (start, _, second) in pairwise(spans):
         if start < end:
             numbers = sorted((first + 1, second + 1))
-            problems.append(f"Fixes {numbers[0]} and {numbers[1]} overlap; merge them into one fix.")
+            problems.append(
+                f"Fixes {numbers[0]} and {numbers[1]} overlap; merge them into one fix."
+            )
     if problems:
         raise ProposalError("\n".join(problems))
     return spans
@@ -280,7 +283,7 @@ def build_proposal(body: str, tool_name: str, tool_input: dict) -> dict:
         mode = tool_input.get("mode")
         text = tool_input.get("text") or ""
         if mode not in ("replace", "append"):
-            raise ProposalError(f"`mode` must be \"replace\" or \"append\", not {mode!r}.")
+            raise ProposalError(f'`mode` must be "replace" or "append", not {mode!r}.')
         if not text.strip():
             raise ProposalError("`text` is empty.")
         if mode == "replace" or not body.strip():

@@ -45,7 +45,9 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Maya", lifespan=lifespan)
 # Hashed JS/CSS emitted by `vite build`. check_dir=False so the backend still
 # boots before the first `npm run build` has produced frontend/dist.
-app.mount("/assets", StaticFiles(directory=str(_DIST_DIR / "assets"), check_dir=False), name="assets")
+app.mount(
+    "/assets", StaticFiles(directory=str(_DIST_DIR / "assets"), check_dir=False), name="assets"
+)
 # Backwards-compatible mount for any /static/* assets referenced directly.
 app.mount("/static", StaticFiles(directory=str(_FRONTEND_DIR), check_dir=False), name="static")
 
@@ -53,6 +55,7 @@ app.mount("/static", StaticFiles(directory=str(_FRONTEND_DIR), check_dir=False),
 # ---------------------------------------------------------------------------
 # Account: model choice and AI budget
 # ---------------------------------------------------------------------------
+
 
 class ModelOption(BaseModel):
     key: str
@@ -123,6 +126,7 @@ async def update_me(
 # Specialist agents
 # ---------------------------------------------------------------------------
 
+
 class AgentOption(BaseModel):
     key: str
     label: str
@@ -141,6 +145,7 @@ def list_agents(current_user: User = Depends(get_current_user)):
 # Projects
 # ---------------------------------------------------------------------------
 
+
 class ProjectCreateRequest(BaseModel):
     name: str
 
@@ -155,13 +160,15 @@ async def create_project(
     db.add(project)
     await db.flush()
     # Every project opens on a story bible; seed it with the conventional headings.
-    db.add(Document(
-        project_id=project.id,
-        title="Story Bible",
-        kind="bible",
-        body=BIBLE_TEMPLATE,
-        position=0,
-    ))
+    db.add(
+        Document(
+            project_id=project.id,
+            title="Story Bible",
+            kind="bible",
+            body=BIBLE_TEMPLATE,
+            position=0,
+        )
+    )
     await db.commit()
     return {"project_id": str(project.id), "name": project.name}
 
@@ -201,6 +208,7 @@ app.include_router(chat_routes.router)
 # ---------------------------------------------------------------------------
 # Frontend
 # ---------------------------------------------------------------------------
+
 
 def _serve_spa() -> FileResponse:
     if not _INDEX_HTML.exists():

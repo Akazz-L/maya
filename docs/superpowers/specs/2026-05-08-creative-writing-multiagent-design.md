@@ -35,12 +35,12 @@ All agents call **Anthropic Claude (claude-sonnet-4-6)**. Planner and Checker us
 ```python
 class ChapterState(TypedDict):
     chapter_number: int
-    outline_beat: str            # what this chapter should accomplish
-    story_bible: dict            # loaded from bible.yaml
+    outline_beat: str  # what this chapter should accomplish
+    story_bible: dict  # loaded from bible.yaml
     previous_summaries: list[str]  # loaded from summaries/ at invocation time
 
-    scene_plan: dict             # planner output
-    draft: str                   # drafter output
+    scene_plan: dict  # planner output
+    draft: str  # drafter output
     continuity_issues: list[dict]  # checker output
 ```
 

@@ -30,7 +30,11 @@ VALID_PLAN = {
 @pytest.mark.asyncio
 async def test_planner_returns_scene_plan(base_state):
     mock_response = _mock_tool_response(VALID_PLAN)
-    with patch("backend.agents.planner.client.messages.create", new_callable=AsyncMock, return_value=mock_response):
+    with patch(
+        "backend.agents.planner.client.messages.create",
+        new_callable=AsyncMock,
+        return_value=mock_response,
+    ):
         result = await planner_node(base_state, MODEL_KEY)
     assert "scene_plan" in result
     assert result["scene_plan"]["goal"] == "Elena arrives and is blocked"
@@ -42,7 +46,11 @@ async def test_planner_returns_scene_plan(base_state):
 @pytest.mark.asyncio
 async def test_planner_calls_claude_with_tool_choice(base_state):
     mock_response = _mock_tool_response(VALID_PLAN)
-    with patch("backend.agents.planner.client.messages.create", new_callable=AsyncMock, return_value=mock_response) as mock_create:
+    with patch(
+        "backend.agents.planner.client.messages.create",
+        new_callable=AsyncMock,
+        return_value=mock_response,
+    ) as mock_create:
         await planner_node(base_state, MODEL_KEY)
     call_kwargs = mock_create.call_args.kwargs
     assert call_kwargs["tool_choice"] == {"type": "tool", "name": "create_scene_plan"}
@@ -54,7 +62,11 @@ async def test_planner_calls_claude_with_tool_choice(base_state):
 @pytest.mark.asyncio
 async def test_planner_plans_from_the_writers_notes(base_state):
     mock_response = _mock_tool_response(VALID_PLAN)
-    with patch("backend.agents.planner.client.messages.create", new_callable=AsyncMock, return_value=mock_response) as mock_create:
+    with patch(
+        "backend.agents.planner.client.messages.create",
+        new_callable=AsyncMock,
+        return_value=mock_response,
+    ) as mock_create:
         await planner_node(base_state, MODEL_KEY)
     prompt_text = mock_create.call_args.kwargs["messages"][0]["content"]
     assert f"CHAPTER NOTES:\n{base_state['brief']}" in prompt_text
@@ -66,7 +78,11 @@ async def test_planner_plans_from_the_writers_notes(base_state):
 async def test_planner_proposes_the_next_chapter_without_notes(base_state, brief):
     base_state["brief"] = brief
     mock_response = _mock_tool_response(VALID_PLAN)
-    with patch("backend.agents.planner.client.messages.create", new_callable=AsyncMock, return_value=mock_response) as mock_create:
+    with patch(
+        "backend.agents.planner.client.messages.create",
+        new_callable=AsyncMock,
+        return_value=mock_response,
+    ) as mock_create:
         await planner_node(base_state, MODEL_KEY)
     prompt_text = mock_create.call_args.kwargs["messages"][0]["content"]
     assert "CHAPTER NOTES:" not in prompt_text
@@ -78,7 +94,11 @@ async def test_planner_proposes_the_next_chapter_without_notes(base_state, brief
 async def test_planner_includes_previous_summaries(base_state):
     base_state["previous_summaries"] = [("Chapter 1", "Elena left the Wastes.")]
     mock_response = _mock_tool_response(VALID_PLAN)
-    with patch("backend.agents.planner.client.messages.create", new_callable=AsyncMock, return_value=mock_response) as mock_create:
+    with patch(
+        "backend.agents.planner.client.messages.create",
+        new_callable=AsyncMock,
+        return_value=mock_response,
+    ) as mock_create:
         await planner_node(base_state, MODEL_KEY)
     prompt_text = mock_create.call_args.kwargs["messages"][0]["content"]
     assert "Elena left the Wastes" in prompt_text
@@ -90,7 +110,11 @@ async def test_planner_includes_previous_summaries(base_state):
 @pytest.mark.asyncio
 async def test_planner_sends_the_bible_markdown_and_brief(base_state):
     mock_response = _mock_tool_response(VALID_PLAN)
-    with patch("backend.agents.planner.client.messages.create", new_callable=AsyncMock, return_value=mock_response) as mock_create:
+    with patch(
+        "backend.agents.planner.client.messages.create",
+        new_callable=AsyncMock,
+        return_value=mock_response,
+    ) as mock_create:
         await planner_node(base_state, MODEL_KEY)
     content = mock_create.call_args.kwargs["messages"][0]["content"]
     assert "### Elena" in content
@@ -100,7 +124,11 @@ async def test_planner_sends_the_bible_markdown_and_brief(base_state):
 @pytest.mark.asyncio
 async def test_planner_reports_what_the_call_cost(base_state):
     mock_response = _mock_tool_response(VALID_PLAN)
-    with patch("backend.agents.planner.client.messages.create", new_callable=AsyncMock, return_value=mock_response):
+    with patch(
+        "backend.agents.planner.client.messages.create",
+        new_callable=AsyncMock,
+        return_value=mock_response,
+    ):
         result = await planner_node(base_state, MODEL_KEY)
     assert result["usage"].input_tokens == 120
     assert result["usage"].output_tokens == 340

@@ -136,7 +136,7 @@ def test_the_voice_sample_takes_whole_paragraphs_from_the_end():
 
     assert sample.startswith("Para 2")  # only the last paragraph fits
     assert "First para." not in sample
-    assert not sample.endswith("word")  or sample.count("Para") == 1
+    assert not sample.endswith("word") or sample.count("Para") == 1
 
 
 def test_the_voice_sample_keeps_the_last_paragraph_whole_even_when_long():

@@ -75,9 +75,7 @@ async def test_a_written_chapter_starts_unsummarized(db, project):
 async def test_a_summary_of_the_current_body_is_current(db, project):
     from backend.doc_storage import body_hash, summary_status
 
-    doc = await _chapter(
-        db, project.id, 1, "Prose.", summary="s", summary_hash=body_hash("Prose.")
-    )
+    doc = await _chapter(db, project.id, 1, "Prose.", summary="s", summary_hash=body_hash("Prose."))
     assert summary_status(doc) == "current"
 
 
@@ -290,9 +288,9 @@ async def test_summarizing_an_empty_chapter_is_refused(authed_client):
 @pytest.mark.asyncio
 async def test_the_write_view_can_list_what_the_ai_reads(chapter):
     client, project_id, _doc_id = chapter
-    later = (
-        await client.post(f"/projects/{project_id}/documents", json={"title": "Ch 2"})
-    ).json()["id"]
+    later = (await client.post(f"/projects/{project_id}/documents", json={"title": "Ch 2"})).json()[
+        "id"
+    ]
 
     resp = await client.get(f"/projects/{project_id}/documents/{later}/summary-context")
     assert resp.status_code == 200

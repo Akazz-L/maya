@@ -65,10 +65,7 @@ async def test_token_stream_yields_text_deltas(sample_bible):
 
     with patch("backend.agents.rewriter.client.messages.stream", new=fake_stream):
         seen = []
-        out = [
-            t
-            async for t in rewriter_token_stream(_state(sample_bible), MODEL_KEY, seen.append)
-        ]
+        out = [t async for t in rewriter_token_stream(_state(sample_bible), MODEL_KEY, seen.append)]
     assert out == ["She ", "froze."]
     assert [u.output_tokens for u in seen] == [340]
 
@@ -83,7 +80,9 @@ async def test_token_stream_raises_when_the_reply_is_truncated(sample_bible):
 
     stream = MagicMock()
     stream.text_stream = fake_text_stream()
-    stream.get_final_message = AsyncMock(return_value=stub_usage(MagicMock(stop_reason="max_tokens")))
+    stream.get_final_message = AsyncMock(
+        return_value=stub_usage(MagicMock(stop_reason="max_tokens"))
+    )
 
     @asynccontextmanager
     async def fake_stream(**kwargs):

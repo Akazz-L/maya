@@ -23,9 +23,11 @@ def _keypair() -> tuple[str, str]:
         serialization.PrivateFormat.PKCS8,
         serialization.NoEncryption(),
     ).decode()
-    public = key.public_key().public_bytes(
-        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
-    ).decode()
+    public = (
+        key.public_key()
+        .public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo)
+        .decode()
+    )
     return private, public
 
 
@@ -92,7 +94,9 @@ async def test_the_token_subject_decides_whose_projects_are_listed(client):
 
     await client.post("/projects", json={"name": "A's novel"}, headers=mine)
 
-    assert [p["name"] for p in (await client.get("/projects", headers=mine)).json()] == ["A's novel"]
+    assert [p["name"] for p in (await client.get("/projects", headers=mine)).json()] == [
+        "A's novel"
+    ]
     assert (await client.get("/projects", headers=theirs)).json() == []
 
 

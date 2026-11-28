@@ -474,7 +474,9 @@ def test_planner_returns_scene_plan(base_state):
 
 def test_planner_calls_claude_with_tool_choice(base_state):
     mock_response = _mock_tool_response(VALID_PLAN)
-    with patch("backend.agents.planner.client.messages.create", return_value=mock_response) as mock_create:
+    with patch(
+        "backend.agents.planner.client.messages.create", return_value=mock_response
+    ) as mock_create:
         planner_node(base_state)
     call_kwargs = mock_create.call_args.kwargs
     assert call_kwargs["tool_choice"] == {"type": "tool", "name": "create_scene_plan"}
@@ -483,7 +485,9 @@ def test_planner_calls_claude_with_tool_choice(base_state):
 
 def test_planner_includes_outline_beat_in_prompt(base_state):
     mock_response = _mock_tool_response(VALID_PLAN)
-    with patch("backend.agents.planner.client.messages.create", return_value=mock_response) as mock_create:
+    with patch(
+        "backend.agents.planner.client.messages.create", return_value=mock_response
+    ) as mock_create:
         planner_node(base_state)
     prompt_text = mock_create.call_args.kwargs["messages"][0]["content"]
     assert base_state["outline_beat"] in prompt_text
@@ -492,7 +496,9 @@ def test_planner_includes_outline_beat_in_prompt(base_state):
 def test_planner_includes_previous_summaries(base_state):
     base_state["previous_summaries"] = ["Chapter 1: Elena left the Wastes."]
     mock_response = _mock_tool_response(VALID_PLAN)
-    with patch("backend.agents.planner.client.messages.create", return_value=mock_response) as mock_create:
+    with patch(
+        "backend.agents.planner.client.messages.create", return_value=mock_response
+    ) as mock_create:
         planner_node(base_state)
     prompt_text = mock_create.call_args.kwargs["messages"][0]["content"]
     assert "Elena left the Wastes" in prompt_text
@@ -521,20 +527,37 @@ _PLAN_TOOL = {
         "type": "object",
         "properties": {
             "goal": {"type": "string", "description": "What this scene accomplishes narratively"},
-            "pov_character": {"type": "string", "description": "Whose perspective drives the scene"},
+            "pov_character": {
+                "type": "string",
+                "description": "Whose perspective drives the scene",
+            },
             "location": {"type": "string"},
             "beats": {
                 "type": "array",
                 "items": {"type": "string"},
                 "description": "Ordered list of events in the scene",
             },
-            "sensory_anchor": {"type": "string", "description": "Primary sense detail grounding the scene"},
-            "opening_image": {"type": "string", "description": "First concrete image the reader sees"},
-            "closing_image": {"type": "string", "description": "Last concrete image the reader sees"},
+            "sensory_anchor": {
+                "type": "string",
+                "description": "Primary sense detail grounding the scene",
+            },
+            "opening_image": {
+                "type": "string",
+                "description": "First concrete image the reader sees",
+            },
+            "closing_image": {
+                "type": "string",
+                "description": "Last concrete image the reader sees",
+            },
         },
         "required": [
-            "goal", "pov_character", "location", "beats",
-            "sensory_anchor", "opening_image", "closing_image",
+            "goal",
+            "pov_character",
+            "location",
+            "beats",
+            "sensory_anchor",
+            "opening_image",
+            "closing_image",
         ],
     },
 }
@@ -631,7 +654,9 @@ def test_drafter_returns_draft(base_state, sample_scene_plan):
 def test_drafter_uses_high_temperature(base_state, sample_scene_plan):
     base_state["scene_plan"] = sample_scene_plan
     mock_response = _mock_text_response(DRAFT_TEXT)
-    with patch("backend.agents.drafter.client.messages.create", return_value=mock_response) as mock_create:
+    with patch(
+        "backend.agents.drafter.client.messages.create", return_value=mock_response
+    ) as mock_create:
         drafter_node(base_state)
     assert mock_create.call_args.kwargs["temperature"] == 0.9
 
@@ -639,7 +664,9 @@ def test_drafter_uses_high_temperature(base_state, sample_scene_plan):
 def test_drafter_injects_style_avoid_list(base_state, sample_scene_plan):
     base_state["scene_plan"] = sample_scene_plan
     mock_response = _mock_text_response(DRAFT_TEXT)
-    with patch("backend.agents.drafter.client.messages.create", return_value=mock_response) as mock_create:
+    with patch(
+        "backend.agents.drafter.client.messages.create", return_value=mock_response
+    ) as mock_create:
         drafter_node(base_state)
     system_prompt = mock_create.call_args.kwargs["system"]
     assert "adverbs ending in -ly" in system_prompt
@@ -648,7 +675,9 @@ def test_drafter_injects_style_avoid_list(base_state, sample_scene_plan):
 def test_drafter_injects_dialogue_examples(base_state, sample_scene_plan):
     base_state["scene_plan"] = sample_scene_plan
     mock_response = _mock_text_response(DRAFT_TEXT)
-    with patch("backend.agents.drafter.client.messages.create", return_value=mock_response) as mock_create:
+    with patch(
+        "backend.agents.drafter.client.messages.create", return_value=mock_response
+    ) as mock_create:
         drafter_node(base_state)
     prompt = mock_create.call_args.kwargs["messages"][0]["content"]
     assert "I won't wait." in prompt
@@ -658,7 +687,9 @@ def test_drafter_includes_previous_summary(base_state, sample_scene_plan):
     base_state["scene_plan"] = sample_scene_plan
     base_state["previous_summaries"] = ["Elena crossed the Wastes alone."]
     mock_response = _mock_text_response(DRAFT_TEXT)
-    with patch("backend.agents.drafter.client.messages.create", return_value=mock_response) as mock_create:
+    with patch(
+        "backend.agents.drafter.client.messages.create", return_value=mock_response
+    ) as mock_create:
         drafter_node(base_state)
     prompt = mock_create.call_args.kwargs["messages"][0]["content"]
     assert "Elena crossed the Wastes alone." in prompt
@@ -723,7 +754,11 @@ def drafter_node(state: dict) -> dict:
                     f"Sensory anchor: {plan.get('sensory_anchor')}\n\n"
                     f"PREVIOUS CHAPTER:\n{last_summary}\n\n"
                     f"CHARACTER VOICES:\n"
-                    + ("\n\n".join(dialogue_blocks) if dialogue_blocks else "No examples available.")
+                    + (
+                        "\n\n".join(dialogue_blocks)
+                        if dialogue_blocks
+                        else "No examples available."
+                    )
                 ),
             }
         ],
@@ -801,10 +836,13 @@ def test_checker_calls_claude_with_tool_choice(base_state, sample_scene_plan):
     base_state["scene_plan"] = sample_scene_plan
     base_state["draft"] = "Some draft text."
     mock_response = _mock_tool_response([])
-    with patch("backend.agents.checker.client.messages.create", return_value=mock_response) as mock_create:
+    with patch(
+        "backend.agents.checker.client.messages.create", return_value=mock_response
+    ) as mock_create:
         checker_node(base_state)
     assert mock_create.call_args.kwargs["tool_choice"] == {
-        "type": "tool", "name": "report_continuity_issues"
+        "type": "tool",
+        "name": "report_continuity_issues",
     }
 
 
@@ -812,7 +850,9 @@ def test_checker_includes_draft_and_characters_in_prompt(base_state, sample_scen
     base_state["scene_plan"] = sample_scene_plan
     base_state["draft"] = "She raised her hand."
     mock_response = _mock_tool_response([])
-    with patch("backend.agents.checker.client.messages.create", return_value=mock_response) as mock_create:
+    with patch(
+        "backend.agents.checker.client.messages.create", return_value=mock_response
+    ) as mock_create:
         checker_node(base_state)
     prompt = mock_create.call_args.kwargs["messages"][0]["content"]
     assert "She raised her hand." in prompt
@@ -952,9 +992,7 @@ def test_pipeline_runs_all_three_nodes_in_order(base_state):
         assert state["draft"] == "Once upon a time."
         return {"continuity_issues": []}
 
-    pipeline = build_pipeline(
-        planner=mock_planner, drafter=mock_drafter, checker=mock_checker
-    )
+    pipeline = build_pipeline(planner=mock_planner, drafter=mock_drafter, checker=mock_checker)
     result = pipeline.invoke(base_state)
 
     assert call_order == ["planner", "drafter", "checker"]
@@ -978,9 +1016,7 @@ def test_pipeline_passes_state_through_all_nodes(base_state):
         received_states["checker"] = dict(state)
         return {"continuity_issues": []}
 
-    pipeline = build_pipeline(
-        planner=mock_planner, drafter=mock_drafter, checker=mock_checker
-    )
+    pipeline = build_pipeline(planner=mock_planner, drafter=mock_drafter, checker=mock_checker)
     pipeline.invoke(base_state)
 
     assert received_states["drafter"]["scene_plan"] == {"goal": "arrived"}
@@ -1065,6 +1101,7 @@ from fastapi.testclient import TestClient
 @pytest.fixture
 def client(tmp_path, monkeypatch, sample_bible, sample_scene_plan):
     import backend.storage as storage
+
     monkeypatch.setattr(storage, "BASE_DIR", tmp_path)
     (tmp_path / "chapters").mkdir()
     (tmp_path / "summaries").mkdir()
@@ -1073,6 +1110,7 @@ def client(tmp_path, monkeypatch, sample_bible, sample_scene_plan):
         "chapters:\n  - Elena arrives at the gates\n  - Elena finds lodging\n"
     )
     from backend.main import app
+
     return TestClient(app)
 
 
@@ -1095,7 +1133,12 @@ def test_get_bible(client):
 
 
 def test_put_bible(client):
-    new_bible = {"characters": [], "world": {"locations": [], "rules": []}, "timeline": [], "style_guide": {"voice": "new", "avoid": []}}
+    new_bible = {
+        "characters": [],
+        "world": {"locations": [], "rules": []},
+        "timeline": [],
+        "style_guide": {"voice": "new", "avoid": []},
+    }
     response = client.put("/bible", json={"content": yaml.dump(new_bible)})
     assert response.status_code == 200
 

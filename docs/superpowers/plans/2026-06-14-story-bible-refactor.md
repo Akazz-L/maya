@@ -65,12 +65,23 @@ async def project(db) -> tuple:
     db.add(user)
     await db.flush()
 
-    bible_json = json.dumps({
-        "characters": [{"name": "Elena", "traits": ["determined", "left-handed"], "dialogue_examples": ["I won't wait.", "The Citadel takes."]}],
-        "world": {"locations": ["The Citadel", "The Wastes"], "rules": ["Magic requires physical cost"]},
-        "timeline": [],
-        "style_guide": {"voice": "sparse and precise", "avoid": ["adverbs ending in -ly"]},
-    })
+    bible_json = json.dumps(
+        {
+            "characters": [
+                {
+                    "name": "Elena",
+                    "traits": ["determined", "left-handed"],
+                    "dialogue_examples": ["I won't wait.", "The Citadel takes."],
+                }
+            ],
+            "world": {
+                "locations": ["The Citadel", "The Wastes"],
+                "rules": ["Magic requires physical cost"],
+            },
+            "timeline": [],
+            "style_guide": {"voice": "sparse and precise", "avoid": ["adverbs ending in -ly"]},
+        }
+    )
     outline_json = json.dumps({"chapters": ["Elena arrives at the gates", "Elena finds lodging"]})
 
     proj = Project(
@@ -97,7 +108,12 @@ async def test_load_bible_returns_empty_on_non_json(db):
     user = User(email="x@x.com", hashed_password=hash_password("pw"))
     db.add(user)
     await db.flush()
-    proj = Project(user_id=user.id, name="x", bible_content="characters:\n  - name: Elena\n", outline_content="{}")
+    proj = Project(
+        user_id=user.id,
+        name="x",
+        bible_content="characters:\n  - name: Elena\n",
+        outline_content="{}",
+    )
     db.add(proj)
     await db.commit()
     result = await storage.load_bible(db, proj.id)
@@ -257,6 +273,7 @@ Replace `BibleUpdateRequest` and `OutlineUpdateRequest` with structured Pydantic
 ```python
 # backend/models.py — replace BibleUpdateRequest and OutlineUpdateRequest
 
+
 class CharacterData(BaseModel):
     name: str = ""
     traits: list[str] = []
@@ -308,6 +325,7 @@ from backend.db_storage import (
 ```python
 # backend/main.py — replace the Bible section (lines ~187-206)
 
+
 @app.get("/projects/{project_id}/bible")
 async def get_bible(
     project_id: uuid.UUID,
@@ -332,6 +350,7 @@ async def update_bible(
 
 ```python
 # backend/main.py — replace the Outline section (lines ~213-232)
+
 
 @app.get("/projects/{project_id}/outline")
 async def get_outline(
@@ -364,16 +383,35 @@ Switch YAML seeds to JSON in both `authed_client` and `sample_bible`. Add `impor
 import json
 
 # inside authed_client, replace the client.post("/projects", ...) call:
-resp = await client.post("/projects", json={
-    "name": "Test Novel",
-    "bible_content": json.dumps({
-        "characters": [{"name": "Elena", "traits": ["determined", "left-handed"], "dialogue_examples": ["I won't wait.", "The Citadel takes."]}],
-        "world": {"locations": ["The Citadel", "The Wastes"], "rules": ["Magic requires physical cost"]},
-        "timeline": [],
-        "style_guide": {"voice": "sparse and precise", "avoid": ["adverbs ending in -ly", "passive voice"]},
-    }),
-    "outline_content": json.dumps({"chapters": ["Elena arrives at the gates", "Elena finds lodging"]}),
-})
+resp = await client.post(
+    "/projects",
+    json={
+        "name": "Test Novel",
+        "bible_content": json.dumps(
+            {
+                "characters": [
+                    {
+                        "name": "Elena",
+                        "traits": ["determined", "left-handed"],
+                        "dialogue_examples": ["I won't wait.", "The Citadel takes."],
+                    }
+                ],
+                "world": {
+                    "locations": ["The Citadel", "The Wastes"],
+                    "rules": ["Magic requires physical cost"],
+                },
+                "timeline": [],
+                "style_guide": {
+                    "voice": "sparse and precise",
+                    "avoid": ["adverbs ending in -ly", "passive voice"],
+                },
+            }
+        ),
+        "outline_content": json.dumps(
+            {"chapters": ["Elena arrives at the gates", "Elena finds lodging"]}
+        ),
+    },
+)
 ```
 
 ```python

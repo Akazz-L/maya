@@ -15,7 +15,12 @@ DRAFT = {"kind": "write", "mode": "replace", "text": "Night fell.", "proposed_bo
 
 FIXES = [
     {"find": "stood", "replace": "waited", "explanation": "Static verb.", "severity": "style"},
-    {"find": "gates", "replace": "gate", "explanation": "The bible gives the Citadel one gate.", "severity": "minor"},
+    {
+        "find": "gates",
+        "replace": "gate",
+        "explanation": "The bible gives the Citadel one gate.",
+        "severity": "minor",
+    },
 ]
 
 
@@ -25,7 +30,9 @@ def _suggestions():
 
 
 def _parse_sse(text: str) -> list[dict]:
-    return [json.loads(chunk.replace("data: ", "")) for chunk in text.split("\n\n") if chunk.strip()]
+    return [
+        json.loads(chunk.replace("data: ", "")) for chunk in text.split("\n\n") if chunk.strip()
+    ]
 
 
 @pytest_asyncio.fixture
@@ -80,7 +87,9 @@ async def _review(client, base, *events, agent="continuity", **kwargs):
 
 async def _pending_set(client, base):
     """A reviewed-pending suggestion set; returns its assistant message id."""
-    _, frames = await _review(client, base, TextDelta("Two problems."), ProposalReady(_suggestions()))
+    _, frames = await _review(
+        client, base, TextDelta("Two problems."), ProposalReady(_suggestions())
+    )
     return frames[-1]["messages"][1]["id"]
 
 
@@ -136,7 +145,10 @@ async def test_the_agent_sees_the_chapter_the_history_and_the_message(chapter):
     assert state["draft"] == BODY
     assert state["brief"] == "Elena reaches the gates."
     assert state["message"] == "Second."
-    assert [(m["role"], m["content"]) for m in state["history"]] == [("user", "First."), ("assistant", "One.")]
+    assert [(m["role"], m["content"]) for m in state["history"]] == [
+        ("user", "First."),
+        ("assistant", "One."),
+    ]
 
 
 @pytest.mark.asyncio
@@ -155,7 +167,9 @@ async def test_recording_an_outcome_resolves_the_proposal(chapter, outcome):
     _, frames = await _send(client, base, "Draft it.", ProposalReady(DRAFT))
     message_id = frames[-1]["messages"][1]["id"]
 
-    resp = await client.post(f"{base}/chat/messages/{message_id}/outcome", json={"outcome": outcome})
+    resp = await client.post(
+        f"{base}/chat/messages/{message_id}/outcome", json={"outcome": outcome}
+    )
     assert resp.status_code == 200
     proposal = resp.json()["proposal"]
     assert proposal["outcome"] == outcome
@@ -182,7 +196,8 @@ async def test_an_outcome_needs_a_proposal(chapter):
     client, base = chapter
     _, frames = await _send(client, base, "Is the pacing slow?", TextDelta("A little."))
     resp = await client.post(
-        f"{base}/chat/messages/{frames[-1]['messages'][1]['id']}/outcome", json={"outcome": "accepted"}
+        f"{base}/chat/messages/{frames[-1]['messages'][1]['id']}/outcome",
+        json={"outcome": "accepted"},
     )
     assert resp.status_code == 409
 
@@ -223,7 +238,9 @@ async def test_a_failed_turn_keeps_no_messages_but_keeps_its_usage(chapter, db):
 @pytest.mark.asyncio
 async def test_a_turn_is_metered_as_chat_and_reports_the_meter(chapter, db):
     client, base = chapter
-    _, frames = await _send(client, base, "Hi.", TextDelta("Hello."), usage=Usage(input_tokens=1_000_000))
+    _, frames = await _send(
+        client, base, "Hi.", TextDelta("Hello."), usage=Usage(input_tokens=1_000_000)
+    )
     assert frames[-1]["usage"]["spent_usd"] == 1.0
     assert [e.operation for e in (await db.execute(select(UsageEvent))).scalars()] == ["chat"]
 
@@ -247,7 +264,9 @@ async def test_a_blank_or_oversized_message_is_refused(chapter, content):
 @pytest.mark.asyncio
 async def test_chat_is_for_chapters_only(authed_client):
     client, project_id = authed_client
-    note = (await client.post(f"/projects/{project_id}/documents", json={"kind": "note"})).json()["id"]
+    note = (await client.post(f"/projects/{project_id}/documents", json={"kind": "note"})).json()[
+        "id"
+    ]
     base = f"/projects/{project_id}/documents/{note}"
     assert (await client.get(f"{base}/chat")).status_code == 400
     assert (await client.post(f"{base}/chat/stream", json={"content": "Hi."})).status_code == 400
@@ -355,7 +374,10 @@ async def test_omitting_the_indexes_leaves_already_reviewed_fixes_alone(chapter)
     url = f"{base}/chat/messages/{message_id}/outcome"
     await client.post(url, json={"outcome": "accepted", "indexes": [1]})
     resp = await client.post(url, json={"outcome": "discarded"})
-    assert [s["outcome"] for s in resp.json()["proposal"]["suggestions"]] == ["discarded", "accepted"]
+    assert [s["outcome"] for s in resp.json()["proposal"]["suggestions"]] == [
+        "discarded",
+        "accepted",
+    ]
 
 
 @pytest.mark.asyncio

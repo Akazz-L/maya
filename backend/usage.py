@@ -26,9 +26,7 @@ _MICRO = Decimal(1_000_000)
 
 
 def month_start(now: datetime) -> datetime:
-    return now.astimezone(UTC).replace(
-        day=1, hour=0, minute=0, second=0, microsecond=0
-    )
+    return now.astimezone(UTC).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
 
 
 def next_month_start(now: datetime) -> datetime:

@@ -14,8 +14,7 @@ async def test_backfill_converts_bible_chapters_and_outline(db):
     user_id = uuid.uuid4()
     await db.execute(
         text(
-            "INSERT INTO users (id, clerk_user_id, created_at) "
-            "VALUES (:i, :c, CURRENT_TIMESTAMP)"
+            "INSERT INTO users (id, clerk_user_id, created_at) VALUES (:i, :c, CURRENT_TIMESTAMP)"
         ),
         {"i": user_id.hex, "c": "user_a"},
     )
@@ -101,9 +100,7 @@ async def test_backfill_carries_over_summaries(db):
     await db.commit()
 
     row = (
-        await db.execute(
-            text("SELECT summary, summary_hash FROM documents WHERE kind='chapter'")
-        )
+        await db.execute(text("SELECT summary, summary_hash FROM documents WHERE kind='chapter'"))
     ).one()
     assert row.summary == "Elena arrived."
     # NULL hash forces a re-summarize against the real body on first generation.
@@ -118,8 +115,7 @@ async def test_backfill_seeds_template_for_unparseable_bible(db):
     project_id, user_id = uuid.uuid4(), uuid.uuid4()
     await db.execute(
         text(
-            "INSERT INTO users (id, clerk_user_id, created_at) "
-            "VALUES (:i, :c, CURRENT_TIMESTAMP)"
+            "INSERT INTO users (id, clerk_user_id, created_at) VALUES (:i, :c, CURRENT_TIMESTAMP)"
         ),
         {"i": user_id.hex, "c": "user_c"},
     )

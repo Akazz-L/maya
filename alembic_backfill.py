@@ -15,9 +15,8 @@ import sqlalchemy as sa
 
 from backend.bible_markdown import BIBLE_TEMPLATE, render_bible_markdown
 
-_PROJECTS = (
-    sa.text("SELECT id, bible_content, outline_content FROM projects")
-    .columns(id=sa.Uuid, bible_content=sa.Text, outline_content=sa.Text)
+_PROJECTS = sa.text("SELECT id, bible_content, outline_content FROM projects").columns(
+    id=sa.Uuid, bible_content=sa.Text, outline_content=sa.Text
 )
 
 _CHAPTERS = (
@@ -95,6 +94,4 @@ def backfill_documents(connection) -> None:
             )
 
         for row in rows:
-            connection.execute(
-                _INSERT, {"id": uuid.uuid4(), "project_id": project.id, **row}
-            )
+            connection.execute(_INSERT, {"id": uuid.uuid4(), "project_id": project.id, **row})

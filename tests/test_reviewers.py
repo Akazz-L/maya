@@ -147,11 +147,10 @@ async def test_a_pass_offers_only_the_suggest_tool_and_carries_the_cached_bible(
             "severity": "critical",
         }
     ]
-    calls, usage = _run(monkeypatch, state, [_text("One problem.")], _final(_tool_use({"fixes": fixes})))
-    events = [
-        e
-        async for e in reviewer_event_stream(CONTINUITY, state, MODEL_KEY, usage.append)
-    ]
+    calls, usage = _run(
+        monkeypatch, state, [_text("One problem.")], _final(_tool_use({"fixes": fixes}))
+    )
+    events = [e async for e in reviewer_event_stream(CONTINUITY, state, MODEL_KEY, usage.append)]
 
     assert calls[0]["tools"] == [REVIEW_TOOL]
     assert calls[0]["tool_choice"] == {"type": "auto", "disable_parallel_tool_use": True}

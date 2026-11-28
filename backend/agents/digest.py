@@ -42,9 +42,7 @@ _SYSTEM = (
 )
 
 
-async def write_digest(
-    summaries: list[tuple[str, str]], model_key: str
-) -> tuple[str, Usage]:
+async def write_digest(summaries: list[tuple[str, str]], model_key: str) -> tuple[str, Usage]:
     """Build a digest from every chapter summary it covers, in one call."""
     body = "\n\n".join(f"{title}:\n{summary}" for title, summary in summaries)
     return await _call(
@@ -54,9 +52,7 @@ async def write_digest(
     )
 
 
-async def fold_digest(
-    digest: str, title: str, summary: str, model_key: str
-) -> tuple[str, Usage]:
+async def fold_digest(digest: str, title: str, summary: str, model_key: str) -> tuple[str, Usage]:
     """Fold one more chapter into an existing digest.
 
     The result replaces the digest, so the prompt asks for the whole record
@@ -82,7 +78,5 @@ async def _call(model_key: str, message: str) -> tuple[str, Usage]:
     # Sonnet 5 and Opus 5 think adaptively, so a thinking block can come first.
     text = "".join(b.text for b in response.content if b.type == "text")
     if not text:
-        raise ValueError(
-            f"Digest received no text from API (stop_reason={response.stop_reason!r})"
-        )
+        raise ValueError(f"Digest received no text from API (stop_reason={response.stop_reason!r})")
     return text, usage_from(response)

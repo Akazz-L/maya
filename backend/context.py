@@ -87,9 +87,7 @@ def closing_prose(body: str, max_words: int = VOICE_SAMPLE_WORDS) -> str:
     return "\n\n".join(taken)
 
 
-async def prior_chapters(
-    db: AsyncSession, project_id: uuid.UUID, position: int
-) -> list[Document]:
+async def prior_chapters(db: AsyncSession, project_id: uuid.UUID, position: int) -> list[Document]:
     """Every written chapter before `position`, in order.
 
     Notes are not chapters and an empty chapter has nothing to say, so neither

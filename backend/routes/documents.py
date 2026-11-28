@@ -123,7 +123,9 @@ async def get_summary_context(
         # Short project: nothing is summarized, so there is no window and no digest.
         return {
             "mode": "prose",
-            "previous": [{"id": str(d.id), "title": d.title, "summary_status": "empty"} for d in prior],
+            "previous": [
+                {"id": str(d.id), "title": d.title, "summary_status": "empty"} for d in prior
+            ],
             "digest": None,
         }
 
@@ -132,8 +134,7 @@ async def get_summary_context(
     return {
         "mode": "summaries",
         "previous": [
-            {"id": str(d.id), "title": d.title, "summary_status": summary_status(d)}
-            for d in window
+            {"id": str(d.id), "title": d.title, "summary_status": summary_status(d)} for d in window
         ],
         "digest": {
             "status": digest_status(document, digest_hash(older) if older else None),

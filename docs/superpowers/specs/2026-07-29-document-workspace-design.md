@@ -31,19 +31,19 @@ and the `chapters`, `draft_states`, and `summaries` tables.
 class Document(Base):
     __tablename__ = "documents"
 
-    id:           Mapped[uuid.UUID]     # pk
-    project_id:   Mapped[uuid.UUID]     # fk → projects.id, ondelete=CASCADE, indexed
-    title:        Mapped[str]           # String(255)
-    kind:         Mapped[str]           # String(16): 'bible' | 'chapter' | 'note'
-    body:         Mapped[str]           # Text, default ''  — the free text field
-    brief:        Mapped[str]           # Text, default ''  — chapter only; the planner's outline_beat
-    plan:         Mapped[dict | None]   # JSON — last generated/edited scene plan
-    issues:       Mapped[list | None]   # JSON — last continuity check result
-    summary:      Mapped[str | None]    # Text — cached summary, for prior-chapter context
-    summary_hash: Mapped[str | None]    # String(64) — sha256(body) when summary was generated
-    position:     Mapped[int]           # sidebar sort order, 0-based
-    created_at:   Mapped[datetime]
-    updated_at:   Mapped[datetime]
+    id: Mapped[uuid.UUID]  # pk
+    project_id: Mapped[uuid.UUID]  # fk → projects.id, ondelete=CASCADE, indexed
+    title: Mapped[str]  # String(255)
+    kind: Mapped[str]  # String(16): 'bible' | 'chapter' | 'note'
+    body: Mapped[str]  # Text, default ''  — the free text field
+    brief: Mapped[str]  # Text, default ''  — chapter only; the planner's outline_beat
+    plan: Mapped[dict | None]  # JSON — last generated/edited scene plan
+    issues: Mapped[list | None]  # JSON — last continuity check result
+    summary: Mapped[str | None]  # Text — cached summary, for prior-chapter context
+    summary_hash: Mapped[str | None]  # String(64) — sha256(body) when summary was generated
+    position: Mapped[int]  # sidebar sort order, 0-based
+    created_at: Mapped[datetime]
+    updated_at: Mapped[datetime]
 ```
 
 ### Field notes

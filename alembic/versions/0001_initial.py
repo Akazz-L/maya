@@ -35,7 +35,12 @@ def upgrade() -> None:
     op.create_table(
         "projects",
         sa.Column("id", UUID(as_uuid=True), primary_key=True, default=uuid.uuid4),
-        sa.Column("user_id", UUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
+        sa.Column(
+            "user_id",
+            UUID(as_uuid=True),
+            sa.ForeignKey("users.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
         sa.Column("name", sa.String(255), nullable=False),
         sa.Column("bible_content", sa.Text, nullable=False, server_default=""),
         sa.Column("outline_content", sa.Text, nullable=False, server_default=""),
@@ -47,7 +52,12 @@ def upgrade() -> None:
     op.create_table(
         "chapters",
         sa.Column("id", UUID(as_uuid=True), primary_key=True, default=uuid.uuid4),
-        sa.Column("project_id", UUID(as_uuid=True), sa.ForeignKey("projects.id", ondelete="CASCADE"), nullable=False),
+        sa.Column(
+            "project_id",
+            UUID(as_uuid=True),
+            sa.ForeignKey("projects.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
         sa.Column("number", sa.Integer, nullable=False),
         sa.Column("plan", JSONB, nullable=True),
         sa.Column("draft", sa.Text, nullable=True),
@@ -62,7 +72,13 @@ def upgrade() -> None:
     op.create_table(
         "draft_states",
         sa.Column("id", UUID(as_uuid=True), primary_key=True, default=uuid.uuid4),
-        sa.Column("chapter_id", UUID(as_uuid=True), sa.ForeignKey("chapters.id", ondelete="CASCADE"), nullable=False, unique=True),
+        sa.Column(
+            "chapter_id",
+            UUID(as_uuid=True),
+            sa.ForeignKey("chapters.id", ondelete="CASCADE"),
+            nullable=False,
+            unique=True,
+        ),
         sa.Column("step", sa.String(20), nullable=False),
         sa.Column("scene_plan", JSONB, nullable=True),
         sa.Column("draft", sa.Text, nullable=True),
@@ -73,7 +89,13 @@ def upgrade() -> None:
     op.create_table(
         "summaries",
         sa.Column("id", UUID(as_uuid=True), primary_key=True, default=uuid.uuid4),
-        sa.Column("chapter_id", UUID(as_uuid=True), sa.ForeignKey("chapters.id", ondelete="CASCADE"), nullable=False, unique=True),
+        sa.Column(
+            "chapter_id",
+            UUID(as_uuid=True),
+            sa.ForeignKey("chapters.id", ondelete="CASCADE"),
+            nullable=False,
+            unique=True,
+        ),
         sa.Column("text", sa.Text, nullable=False),
     )
 

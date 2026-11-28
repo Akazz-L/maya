@@ -231,9 +231,7 @@ async def long_project(authed_client):
 
 
 @pytest.mark.asyncio
-async def test_the_context_line_names_the_digest_and_what_it_covers(
-    long_project, summaries_mode
-):
+async def test_the_context_line_names_the_digest_and_what_it_covers(long_project, summaries_mode):
     client, project_id, ids = long_project
     resp = await client.get(f"/projects/{project_id}/documents/{ids[-1]}/summary-context")
 
