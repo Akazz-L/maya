@@ -897,7 +897,9 @@ describe('WorkspaceScreen', () => {
     await userEvent.click(await screen.findByRole('button', { name: /open chapter 1/i }));
 
     // Chapter 1, and on the Memory view rather than its prose.
-    expect(await screen.findByLabelText('Chapter summary')).toHaveValue('Mara waited out the rain.');
+    expect(await screen.findByLabelText('Chapter summary')).toHaveValue(
+      'Mara waited out the rain.',
+    );
     expect(screen.getByRole('tab', { name: 'Memory' })).toHaveAttribute('aria-selected', 'true');
   });
 
