@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import anthropic
-import httpx
+import httpx2
 
 _BACKEND = Path(__file__).parent.parent / "backend"
 
@@ -130,16 +130,16 @@ class FakeAnthropic:
         """Answer the next calls with these, in order; later calls get the default."""
         self._script.extend(replies)
 
-    def handle(self, request: httpx.Request) -> httpx.Response:
+    def handle(self, request: httpx2.Request) -> httpx2.Response:
         assert request.url.path == "/v1/messages", f"unexpected API call: {request.url}"
         body = json.loads(request.content)
         self.calls.append(body)
         reply = self._script.pop(0) if self._script else _default_reply(body)
         if body.get("stream"):
-            return httpx.Response(
+            return httpx2.Response(
                 200, headers={"content-type": "text/event-stream"}, content=reply.sse(body["model"])
             )
-        return httpx.Response(200, json=reply.message(body["model"]))
+        return httpx2.Response(200, json=reply.message(body["model"]))
 
 
 def client_modules() -> list:
@@ -168,7 +168,7 @@ def install(monkeypatch) -> FakeAnthropic:
     client = anthropic.AsyncAnthropic(
         api_key="sk-ant-test",
         max_retries=0,
-        http_client=httpx.AsyncClient(transport=httpx.MockTransport(fake.handle)),
+        http_client=httpx2.AsyncClient(transport=httpx2.MockTransport(fake.handle)),
     )
     for module in client_modules():
         monkeypatch.setattr(module, "client", client)

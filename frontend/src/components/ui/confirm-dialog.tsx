@@ -33,6 +33,9 @@ export function ConfirmDialog({
     const el = dialog.current;
     if (!el) return;
     el.showModal();
+    // Not React's autoFocus: it focuses on mount, while the dialog is still
+    // closed, and a browser ignores that. showModal() then focuses the first button.
+    el.querySelector<HTMLElement>('[data-initial-focus]')?.focus();
     return () => el.close();
   }, []);
 
@@ -61,12 +64,16 @@ export function ConfirmDialog({
         </div>
       </div>
       <div className="flex justify-end gap-2 border-t border-line bg-surface-muted px-5 py-3">
-        <Button variant="secondary" autoFocus={destructive} onClick={onCancel}>
+        <Button
+          variant="secondary"
+          data-initial-focus={destructive || undefined}
+          onClick={onCancel}
+        >
           Cancel
         </Button>
         <Button
           variant={destructive ? 'danger' : 'primary'}
-          autoFocus={!destructive}
+          data-initial-focus={!destructive || undefined}
           onClick={onConfirm}
         >
           {confirmLabel}
