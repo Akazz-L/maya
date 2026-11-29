@@ -6,6 +6,7 @@ import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+os.environ.setdefault("ANTHROPIC_API_KEY", "sk-ant-unit-tests-only")
 os.environ.setdefault("CLERK_SECRET_KEY", "sk_test_unit_tests_only")
 os.environ.setdefault("DATABASE_URL", "sqlite+aiosqlite:///:memory:")
 

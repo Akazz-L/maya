@@ -118,3 +118,29 @@ def test_a_dev_key_falls_back_to_localhost(monkeypatch):
     monkeypatch.delenv("CLERK_AUTHORIZED_PARTIES", raising=False)
     monkeypatch.setenv("CLERK_SECRET_KEY", "sk_test_x")
     assert "http://localhost:5173" in get_clerk_authorized_parties()
+
+
+def test_railway_public_domain_is_the_authorized_party(monkeypatch):
+    from backend.settings import get_clerk_authorized_parties
+
+    monkeypatch.delenv("CLERK_AUTHORIZED_PARTIES", raising=False)
+    monkeypatch.setenv("CLERK_SECRET_KEY", "sk_live_x")
+    monkeypatch.setenv("RAILWAY_PUBLIC_DOMAIN", "maya.up.railway.app")
+    assert get_clerk_authorized_parties() == ["https://maya.up.railway.app"]
+
+
+@pytest.mark.parametrize(
+    ("var", "value"),
+    [("ANTHROPIC_API_KEY", None), ("MONTHLY_BUDGET_USD", "5,00")],
+)
+def test_bad_settings_are_refused_at_startup(monkeypatch, var, value):
+    from backend.settings import validate_settings
+
+    monkeypatch.delenv("RAILWAY_PUBLIC_DOMAIN", raising=False)
+    validate_settings()
+    if value is None:
+        monkeypatch.delenv(var)
+    else:
+        monkeypatch.setenv(var, value)
+    with pytest.raises(RuntimeError, match=var):
+        validate_settings()
