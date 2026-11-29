@@ -112,9 +112,7 @@ async def test_reorder(authed_client):
 async def test_reorder_rejects_a_partial_list(authed_client):
     client, project_id = authed_client
     a = (await client.post(f"/projects/{project_id}/documents", json={"title": "A"})).json()["id"]
-    resp = await client.put(
-        f"/projects/{project_id}/documents/order", json={"document_ids": [a]}
-    )
+    resp = await client.put(f"/projects/{project_id}/documents/order", json={"document_ids": [a]})
     assert resp.status_code == 400
 
 

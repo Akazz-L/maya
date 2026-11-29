@@ -4,6 +4,7 @@ import pytest
 @pytest.mark.asyncio
 async def test_first_request_creates_the_user_once(api_client, db):
     from sqlalchemy import func, select
+
     from backend.db_models import User
 
     api_client.headers["Authorization"] = "Bearer user_new"
@@ -43,8 +44,9 @@ async def test_get_project(authed_client):
 
 @pytest.mark.asyncio
 async def test_unauthorized_access(authed_client):
-    client, project_id = authed_client
+    _client, project_id = authed_client
     from httpx import ASGITransport, AsyncClient
+
     from backend.main import app
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as anon_client:

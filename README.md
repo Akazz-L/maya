@@ -119,6 +119,13 @@ cd frontend && npm test       # frontend (vitest)
 Frontend extras: `npm run test:watch`, `npm run typecheck`, `npm run lint`,
 `npm run format`.
 
+Run `make check` before you push.
+It runs the same gates as the `Backend tests` and `Frontend checks` CI jobs, in the same order: ruff lint and format, pyright, pytest with the coverage floor, then ESLint, Prettier, tsc, vitest and the Vite build.
+The `Migrations` CI job also upgrades a fresh SQLite and a fresh Postgres database to head, runs `alembic check` on each, and fails if there is more than one migration head.
+
+To fix formatting and whitespace as you commit, install the hooks once with `uvx pre-commit install`.
+They run the ruff and Prettier versions from the lockfiles, so they agree with CI.
+
 ## Make targets
 
 | Command | Description |
@@ -128,6 +135,7 @@ Frontend extras: `npm run test:watch`, `npm run typecheck`, `npm run lint`,
 | `make frontend` | Vite dev server only, port 5173 |
 | `make install` | Install Python + frontend dependencies |
 | `make test` | Backend test suite |
+| `make check` | Every CI gate: lint, format, types, tests, coverage, build |
 | `make migrate` | `alembic upgrade head` |
 | `make seed` | Demo account + sample novel (safe to re-run) |
 | `make help` | List all targets |

@@ -83,7 +83,12 @@ def test_every_problem_in_a_set_is_reported_at_once():
 
 def test_a_replace_proposal_is_the_new_text():
     proposal = build_proposal("Old.", "write_draft", {"mode": "replace", "text": "New prose."})
-    assert proposal == {"kind": "write", "mode": "replace", "text": "New prose.", "proposed_body": "New prose."}
+    assert proposal == {
+        "kind": "write",
+        "mode": "replace",
+        "text": "New prose.",
+        "proposed_body": "New prose.",
+    }
 
 
 def test_an_append_proposal_joins_with_a_blank_line():
@@ -92,12 +97,18 @@ def test_an_append_proposal_joins_with_a_blank_line():
 
 
 def test_an_append_to_an_empty_chapter_has_no_leading_blank_line():
-    assert build_proposal("", "write_draft", {"mode": "append", "text": "First."})["proposed_body"] == "First."
+    assert (
+        build_proposal("", "write_draft", {"mode": "append", "text": "First."})["proposed_body"]
+        == "First."
+    )
 
 
 @pytest.mark.parametrize(
     "tool_input,message",
-    [({"mode": "rewrite", "text": "x"}, "`mode` must be"), ({"mode": "replace", "text": "  "}, "`text` is empty")],
+    [
+        ({"mode": "rewrite", "text": "x"}, "`mode` must be"),
+        ({"mode": "replace", "text": "  "}, "`text` is empty"),
+    ],
 )
 def test_an_invalid_write_is_refused(tool_input, message):
     with pytest.raises(ProposalError, match=message):
@@ -251,7 +262,9 @@ def test_a_description_does_not_change_when_the_writer_resolves_it():
 
 def test_the_outcome_of_a_proposal_opens_the_next_user_message():
     write = {"kind": "write", "mode": "replace", "text": "a b", "outcome": "discarded"}
-    rendered = render_history([_user("One."), _assistant("", write), _user("Two."), _assistant("Ok.")])
+    rendered = render_history(
+        [_user("One."), _assistant("", write), _user("Two."), _assistant("Ok.")]
+    )
     assert rendered[2]["content"].startswith("(The writer discarded your last proposal")
     assert rendered[2]["content"].endswith("Two.")
     assert rendered[0]["content"] == "One."
@@ -390,9 +403,7 @@ def test_the_new_message_carries_the_chapter_as_it_stands(state):
 
 
 def test_a_first_chapter_without_a_plan_says_so(state):
-    state.update(
-        previous_summaries=[], digest=None, voice_sample=None, scene_plan={}, draft=""
-    )
+    state.update(previous_summaries=[], digest=None, voice_sample=None, scene_plan={}, draft="")
     system, messages = build_turn(state)
     content = messages[-1]["content"]
     assert "No scene plan." in content
@@ -444,7 +455,9 @@ def _text(text):
 
 
 def _tool_start(name):
-    return SimpleNamespace(type="content_block_start", content_block=SimpleNamespace(type="tool_use", name=name))
+    return SimpleNamespace(
+        type="content_block_start", content_block=SimpleNamespace(type="tool_use", name=name)
+    )
 
 
 def _input_chunks(*chunks):
@@ -500,7 +513,10 @@ async def test_a_text_reply_streams_and_reports_usage(monkeypatch, state):
     events, calls, usage = await _run(
         monkeypatch,
         state,
-        ([_text("The ending "), _text("works.")], _final("end_turn", SimpleNamespace(type="text", text="The ending works."))),
+        (
+            [_text("The ending "), _text("works.")],
+            _final("end_turn", SimpleNamespace(type="text", text="The ending works.")),
+        ),
     )
     assert events == [TextDelta("The ending "), TextDelta("works.")]
     assert len(usage) == 1
@@ -533,15 +549,24 @@ async def test_a_write_streams_progress_then_a_ready_proposal(monkeypatch, state
         ProposalProgress("replace", "Night "),
         ProposalProgress("replace", "Night fell on the gates."),
         ProposalReady(
-            {"kind": "write", "mode": "replace", "text": "Night fell on the gates.", "proposed_body": "Night fell on the gates."}
+            {
+                "kind": "write",
+                "mode": "replace",
+                "text": "Night fell on the gates.",
+                "proposed_body": "Night fell on the gates.",
+            }
         ),
     ]
 
 
 @pytest.mark.asyncio
 async def test_a_failed_fix_gets_one_correction_in_the_same_turn(monkeypatch, state):
-    bad = _tool_use("suggest_fixes", {"fixes": [_fix("Elena stood at the gate!", "x")]}, id="tu_bad")
-    good = _tool_use("suggest_fixes", {"fixes": [_fix("stood", "waited", "Stronger.")]}, id="tu_good")
+    bad = _tool_use(
+        "suggest_fixes", {"fixes": [_fix("Elena stood at the gate!", "x")]}, id="tu_bad"
+    )
+    good = _tool_use(
+        "suggest_fixes", {"fixes": [_fix("stood", "waited", "Stronger.")]}, id="tu_good"
+    )
     events, calls, usage = await _run(
         monkeypatch,
         state,
@@ -568,7 +593,11 @@ async def test_a_failed_fix_gets_one_correction_in_the_same_turn(monkeypatch, st
     retry = calls[1]["messages"]
     assert retry[-2] == {"role": "assistant", "content": [bad]}
     result = retry[-1]["content"][0]
-    assert result["type"] == "tool_result" and result["tool_use_id"] == "tu_bad" and result["is_error"] is True
+    assert (
+        result["type"] == "tool_result"
+        and result["tool_use_id"] == "tu_bad"
+        and result["is_error"] is True
+    )
     assert "does not appear" in result["content"]
 
 
@@ -586,7 +615,9 @@ async def test_a_second_failed_fix_is_an_error(monkeypatch, state):
 
 @pytest.mark.asyncio
 async def test_a_truncated_reply_is_an_error_but_still_billed(monkeypatch, state):
-    fake, _ = _client(([_text("Half")], _final("max_tokens", SimpleNamespace(type="text", text="Half"))))
+    fake, _ = _client(
+        ([_text("Half")], _final("max_tokens", SimpleNamespace(type="text", text="Half")))
+    )
     monkeypatch.setattr("backend.agents.chat.client.messages.stream", fake)
     usage = []
     with pytest.raises(ChatTruncatedError):

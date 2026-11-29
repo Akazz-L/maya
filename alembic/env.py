@@ -1,11 +1,10 @@
 import asyncio
 from logging.config import fileConfig
 
+from alembic import context
 from dotenv import load_dotenv
 from sqlalchemy import pool
 from sqlalchemy.ext.asyncio import async_engine_from_config
-
-from alembic import context
 
 load_dotenv()
 
@@ -14,7 +13,7 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-from backend.settings import get_database_url  # noqa: E402
+from backend.settings import get_database_url
 
 # Share the app's resolution so migrations hit the same database with the same
 # async driver — including the postgres:// -> postgresql+asyncpg:// rewrite that
@@ -22,7 +21,7 @@ from backend.settings import get_database_url  # noqa: E402
 # containing '%' as interpolation syntax.
 config.set_main_option("sqlalchemy.url", get_database_url().replace("%", "%%"))
 
-from backend.db_models import Base  # noqa: E402
+from backend.db_models import Base
 
 target_metadata = Base.metadata
 

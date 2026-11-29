@@ -4,15 +4,15 @@ from fastapi import APIRouter, Depends, Response, status
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.context import WINDOW, digest_hash, prior_chapters, prose_mode
 from backend.db import get_db
 from backend.db_models import Document, Project
-from backend.context import WINDOW, digest_hash, prior_chapters, prose_mode
 from backend.doc_storage import (
     create_document,
     delete_document,
+    digest_status,
     get_document,
     list_documents,
-    digest_status,
     reorder_documents,
     summary_status,
     update_document,
@@ -123,7 +123,9 @@ async def get_summary_context(
         # Short project: nothing is summarized, so there is no window and no digest.
         return {
             "mode": "prose",
-            "previous": [{"id": str(d.id), "title": d.title, "summary_status": "empty"} for d in prior],
+            "previous": [
+                {"id": str(d.id), "title": d.title, "summary_status": "empty"} for d in prior
+            ],
             "digest": None,
         }
 
@@ -132,8 +134,7 @@ async def get_summary_context(
     return {
         "mode": "summaries",
         "previous": [
-            {"id": str(d.id), "title": d.title, "summary_status": summary_status(d)}
-            for d in window
+            {"id": str(d.id), "title": d.title, "summary_status": summary_status(d)} for d in window
         ],
         "digest": {
             "status": digest_status(document, digest_hash(older) if older else None),

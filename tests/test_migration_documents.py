@@ -14,8 +14,7 @@ async def test_backfill_converts_bible_chapters_and_outline(db):
     user_id = uuid.uuid4()
     await db.execute(
         text(
-            "INSERT INTO users (id, clerk_user_id, created_at) "
-            "VALUES (:i, :c, CURRENT_TIMESTAMP)"
+            "INSERT INTO users (id, clerk_user_id, created_at) VALUES (:i, :c, CURRENT_TIMESTAMP)"
         ),
         {"i": user_id.hex, "c": "user_a"},
     )
@@ -101,9 +100,7 @@ async def test_backfill_carries_over_summaries(db):
     await db.commit()
 
     row = (
-        await db.execute(
-            text("SELECT summary, summary_hash FROM documents WHERE kind='chapter'")
-        )
+        await db.execute(text("SELECT summary, summary_hash FROM documents WHERE kind='chapter'"))
     ).one()
     assert row.summary == "Elena arrived."
     # NULL hash forces a re-summarize against the real body on first generation.
@@ -111,24 +108,28 @@ async def test_backfill_carries_over_summaries(db):
 
 
 @pytest.mark.asyncio
-async def test_backfill_seeds_template_for_unparseable_bible(db):
+@pytest.mark.parametrize(
+    ("bible", "outline"),
+    [("not json", ""), ('["Elena"]', '["Elena arrives"]')],
+    ids=["garbage", "json-lists"],
+)
+async def test_backfill_seeds_template_for_unparseable_bible(db, bible, outline):
     from alembic_backfill import backfill_documents
     from backend.bible_markdown import BIBLE_TEMPLATE
 
     project_id, user_id = uuid.uuid4(), uuid.uuid4()
     await db.execute(
         text(
-            "INSERT INTO users (id, clerk_user_id, created_at) "
-            "VALUES (:i, :c, CURRENT_TIMESTAMP)"
+            "INSERT INTO users (id, clerk_user_id, created_at) VALUES (:i, :c, CURRENT_TIMESTAMP)"
         ),
         {"i": user_id.hex, "c": "user_c"},
     )
     await db.execute(
         text(
             "INSERT INTO projects (id, user_id, name, bible_content, outline_content, created_at, updated_at) "
-            "VALUES (:i, :u, 'P', 'not json', '', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+            "VALUES (:i, :u, 'P', :b, :o, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
         ),
-        {"i": project_id.hex, "u": user_id.hex},
+        {"i": project_id.hex, "u": user_id.hex, "b": bible, "o": outline},
     )
     await db.commit()
 

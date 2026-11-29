@@ -34,11 +34,11 @@ load_dotenv()
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
 
-from backend.auth import get_or_create_user  # noqa: E402
-from backend.db import get_session_factory, init_db  # noqa: E402
-from backend.db_models import Document, Project  # noqa: E402
-from backend.doc_storage import body_hash  # noqa: E402
-from backend.settings import get_clerk_secret_key  # noqa: E402
+from backend.auth import get_or_create_user
+from backend.db import get_session_factory, init_db
+from backend.db_models import Document, Project
+from backend.doc_storage import body_hash
+from backend.settings import get_clerk_secret_key
 
 # "+clerk_test" makes this a Clerk test address: on a development instance any
 # email code it is asked for (a new-device check, say) is 424242.
@@ -262,14 +262,10 @@ async def _clerk_user_id(email: str, password: str) -> str:
         found = await clerk.users.list_async(request={"email_address": [email]})
         if found:
             user = found[0]
-            await clerk.users.update_async(
-                user_id=user.id, password=password
-            )
+            await clerk.users.update_async(user_id=user.id, password=password)
             print(f"Reusing Clerk user {email} (password reset)")
             return user.id
-        user = await clerk.users.create_async(
-            email_address=[email], password=password
-        )
+        user = await clerk.users.create_async(email_address=[email], password=password)
         print(f"Created Clerk user {email}")
         return user.id
 
@@ -318,7 +314,9 @@ async def seed(email: str, password: str, project_name: str) -> None:
     if "+clerk_test" in email:
         print("If Clerk asks for an email code, it is 424242.")
     print("Then: Chapter 3 tests Generate Plan and the chat, Chapter 2 tests drafting")
-    print("from a saved plan, and Chapter 1 tests Check. Generation needs ANTHROPIC_API_KEY in .env.")
+    print(
+        "from a saved plan, and Chapter 1 tests Check. Generation needs ANTHROPIC_API_KEY in .env."
+    )
 
 
 if __name__ == "__main__":
@@ -330,4 +328,6 @@ if __name__ == "__main__":
     try:
         asyncio.run(seed(args.email, args.password, args.project))
     except ClerkErrors as e:
-        raise SystemExit(f"Clerk refused: {'; '.join(err.message for err in e.data.errors)}")
+        raise SystemExit(
+            f"Clerk refused: {'; '.join(err.message for err in e.data.errors)}"
+        ) from None

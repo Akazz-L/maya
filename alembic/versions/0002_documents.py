@@ -30,7 +30,12 @@ def upgrade() -> None:
     op.create_table(
         "documents",
         sa.Column("id", UUID(as_uuid=True), primary_key=True, default=uuid.uuid4),
-        sa.Column("project_id", UUID(as_uuid=True), sa.ForeignKey("projects.id", ondelete="CASCADE"), nullable=False),
+        sa.Column(
+            "project_id",
+            UUID(as_uuid=True),
+            sa.ForeignKey("projects.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
         sa.Column("title", sa.String(255), nullable=False, server_default="Untitled"),
         sa.Column("kind", sa.String(16), nullable=False, server_default="chapter"),
         sa.Column("body", sa.Text, nullable=False, server_default=""),

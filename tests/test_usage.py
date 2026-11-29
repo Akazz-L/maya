@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 from decimal import Decimal
 
 import pytest
@@ -45,29 +45,26 @@ async def _spend(db, user, micro, *, at=None):
 # The month window
 # ---------------------------------------------------------------------------
 
+
 def test_month_start_is_the_first_instant_utc():
-    assert month_start(datetime(2026, 9, 6, 14, 30, tzinfo=timezone.utc)) == datetime(
-        2026, 9, 1, tzinfo=timezone.utc
-    )
+    assert month_start(datetime(2026, 9, 6, 14, 30, tzinfo=UTC)) == datetime(2026, 9, 1, tzinfo=UTC)
 
 
 def test_month_start_normalises_other_timezones():
     """A UTC-4 timestamp early on the 1st still belongs to the previous month."""
     local = datetime(2026, 9, 1, 2, 0, tzinfo=timezone(timedelta(hours=4)))
-    assert month_start(local) == datetime(2026, 8, 1, tzinfo=timezone.utc)
+    assert month_start(local) == datetime(2026, 8, 1, tzinfo=UTC)
 
 
 def test_december_rolls_into_january():
-    assert next_month_start(datetime(2026, 12, 20, tzinfo=timezone.utc)) == datetime(
-        2027, 1, 1, tzinfo=timezone.utc
-    )
+    assert next_month_start(datetime(2026, 12, 20, tzinfo=UTC)) == datetime(2027, 1, 1, tzinfo=UTC)
 
 
 @pytest.mark.asyncio
 async def test_spend_before_this_month_is_not_counted(db, user):
-    now = datetime(2026, 9, 6, tzinfo=timezone.utc)
-    await _spend(db, user, 3 * DOLLAR, at=datetime(2026, 8, 31, 23, 59, tzinfo=timezone.utc))
-    await _spend(db, user, 1 * DOLLAR, at=datetime(2026, 9, 1, 0, 1, tzinfo=timezone.utc))
+    now = datetime(2026, 9, 6, tzinfo=UTC)
+    await _spend(db, user, 3 * DOLLAR, at=datetime(2026, 8, 31, 23, 59, tzinfo=UTC))
+    await _spend(db, user, 1 * DOLLAR, at=datetime(2026, 9, 1, 0, 1, tzinfo=UTC))
     assert await spent_micro_usd(db, user.id, now) == 1 * DOLLAR
 
 
@@ -84,6 +81,7 @@ async def test_another_users_spend_is_not_counted(db, user):
 # Budget resolution
 # ---------------------------------------------------------------------------
 
+
 def test_budget_falls_back_to_the_global_default(user, monkeypatch):
     monkeypatch.setenv("MONTHLY_BUDGET_USD", "5.00")
     assert budget_micro_usd(user) == 5 * DOLLAR
@@ -99,13 +97,14 @@ def test_a_per_user_budget_overrides_the_default(user, monkeypatch):
 # The snapshot the editor renders
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.asyncio
 async def test_snapshot_reports_spend_as_a_percentage(db, user, monkeypatch):
     monkeypatch.setenv("MONTHLY_BUDGET_USD", "5.00")
     await _spend(db, user, 1_250_000)
     snap = await snapshot(db, user)
     assert snap.spent_usd == Decimal("1.25")
-    assert snap.budget_usd == Decimal("5")
+    assert snap.budget_usd == Decimal(5)
     assert snap.percent == 25.0
     assert snap.blocked is False
 
@@ -140,20 +139,21 @@ async def test_a_zero_budget_blocks_rather_than_dividing_by_zero(db, user, monke
 
 @pytest.mark.asyncio
 async def test_period_end_is_the_next_reset(db, user):
-    snap = await snapshot(db, user, now=datetime(2026, 9, 6, tzinfo=timezone.utc))
-    assert snap.period_end == datetime(2026, 10, 1, tzinfo=timezone.utc)
+    snap = await snapshot(db, user, now=datetime(2026, 9, 6, tzinfo=UTC))
+    assert snap.period_end == datetime(2026, 10, 1, tzinfo=UTC)
 
 
 def test_sub_cent_amounts_do_not_render_as_zero():
     """A tiny budget would otherwise make a refusal read "$0.00 of $0.00"."""
     assert format_usd(Decimal("0.002476")) == "<$0.01"
-    assert format_usd(Decimal("0")) == "$0.00"
-    assert format_usd(Decimal("5")) == "$5.00"
+    assert format_usd(Decimal(0)) == "$0.00"
+    assert format_usd(Decimal(5)) == "$5.00"
 
 
 # ---------------------------------------------------------------------------
 # Meter
 # ---------------------------------------------------------------------------
+
 
 @pytest.mark.asyncio
 async def test_meter_writes_one_row_per_call_priced_at_the_chosen_model(db, user):
@@ -174,9 +174,7 @@ async def test_meter_flush_commits_pending_work_even_with_nothing_metered(db, us
     own changes whether or not any API call happened."""
     user.model_key = "opus"
     await Meter(db, user, "opus").flush()
-    stored = await db.execute(
-        User.__table__.select().where(User.__table__.c.id == user.id)
-    )
+    stored = await db.execute(User.__table__.select().where(User.__table__.c.id == user.id))
     assert stored.one().model_key == "opus"
 
 
