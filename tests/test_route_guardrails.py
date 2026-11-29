@@ -15,7 +15,7 @@ import pytest_asyncio
 from fastapi.routing import RouteContext, iter_route_contexts
 from sqlalchemy import func, select
 
-from backend import chat_storage
+from backend import billing, chat_storage
 from backend.db_models import UsageEvent, User
 from backend.routes.deps import require_project
 from backend.usage import require_ai_budget
@@ -31,6 +31,9 @@ PUBLIC = {
     ("GET", "/docs"),
     ("GET", "/docs/oauth2-redirect"),
     ("GET", "/redoc"),
+    # Stripe calls this, not a writer. It has no session and is authenticated
+    # by the signature of its body against STRIPE_WEBHOOK_SECRET instead.
+    ("POST", "/billing/webhook"),
 }
 
 P = "/projects/{project_id}"
@@ -60,6 +63,10 @@ CALLS = {
     ("POST", f"{D}/chat/stream"): {"content": "Continue."},
     ("POST", f"{D}/chat/messages/{{message_id}}/outcome"): {"outcome": "accepted"},
     ("DELETE", f"{D}/chat"): None,
+    ("GET", "/billing/plans"): None,
+    ("POST", "/billing/checkout"): {"plan": "pro"},
+    ("POST", "/billing/portal"): None,
+    ("POST", "/billing/sync"): None,
 }
 
 BODY = "Elena reached the gates."
@@ -248,7 +255,7 @@ async def test_a_reorder_cannot_name_another_writers_documents(stories):
 
 @pytest.mark.parametrize("key", sorted(CALLS), ids=" ".join)
 async def test_a_route_calls_the_model_only_behind_the_budget_gate_and_meters_every_call(
-    stories, db, key
+    stories, db, key, monkeypatch
 ):
     """Run as a writer would, every route that reaches the model is gated, and
     every model call it makes, the implicit summaries and digest included,
@@ -256,6 +263,11 @@ async def test_a_route_calls_the_model_only_behind_the_budget_gate_and_meters_ev
     no longer exercises it, which would leave this check proving nothing."""
     client, fake, a, _ = stories
     calls, rows = len(fake.calls), await _usage_rows(db)
+
+    async def stripe_checkout_page(*_):  # Checkout would call Clerk and Stripe over the network
+        return "https://checkout.stripe.test/session"
+
+    monkeypatch.setattr(billing, "checkout_url", stripe_checkout_page)
 
     resp = await _call(client, key, a)
 
