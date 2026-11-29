@@ -1,5 +1,4 @@
 import logging
-import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -19,6 +18,7 @@ from backend.llm import MODELS
 from backend.routes import chat as chat_routes
 from backend.routes import documents as documents_routes
 from backend.routes import generate as generate_routes
+from backend.routes.deps import require_project
 from backend.settings import get_clerk_authorized_parties, get_clerk_secret_key
 from backend.usage import snapshot as usage_snapshot
 
@@ -184,15 +184,7 @@ async def list_projects(
 
 
 @app.get("/projects/{project_id}")
-async def get_project(
-    project_id: uuid.UUID,
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    result = await db.execute(select(Project).where(Project.id == project_id))
-    project = result.scalar_one_or_none()
-    if not project or project.user_id != current_user.id:
-        raise HTTPException(status_code=404, detail="Project not found")
+async def get_project(project: Project = Depends(require_project)):
     return {"project_id": str(project.id), "name": project.name}
 
 

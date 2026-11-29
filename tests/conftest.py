@@ -61,6 +61,15 @@ async def api_client(db, fake_clerk):
 
 
 @pytest.fixture
+def fake_anthropic(monkeypatch):
+    """Every agent's Anthropic client, answered by tests.fake_anthropic instead
+    of the network."""
+    from tests.fake_anthropic import install
+
+    return install(monkeypatch)
+
+
+@pytest.fixture
 def summaries_mode(monkeypatch):
     """Force the compressed context path on test chapters, which are a few
     words long and would otherwise all qualify for prose mode."""
