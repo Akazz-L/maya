@@ -16,6 +16,12 @@ COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
 
 COPY frontend/ ./
+
+# Vite inlines VITE_* at build time, and Railway only forwards a service
+# variable into the build when the Dockerfile declares it as an ARG. Without it
+# the SPA throws on load and renders a blank page.
+ARG VITE_CLERK_PUBLISHABLE_KEY
+ENV VITE_CLERK_PUBLISHABLE_KEY=$VITE_CLERK_PUBLISHABLE_KEY
 RUN npm run build
 
 # --- Stage 2: runtime -------------------------------------------------------
