@@ -15,12 +15,12 @@ jobs:
     name: Backend tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
 
       - name: Install uv
         # Pinned to an exact version on purpose: setup-uv stopped moving its
         # floating major tag after v7, so `@v10` does not exist.
-        uses: astral-sh/setup-uv@v10.0.1
+        uses: astral-sh/setup-uv@v10.4.0
         with:
           enable-cache: true
           cache-dependency-glob: uv.lock
@@ -30,10 +30,21 @@ jobs:
       - name: Install dependencies
         run: uv sync --locked
 
-      # tests/conftest.py defaults JWT_SECRET and DATABASE_URL (in-memory
+      # The steps from here on are `make check`'s backend half. Change both together.
+      - name: Ruff lint
+        run: uv run ruff check .
+
+      - name: Ruff format
+        run: uv run ruff format --check .
+
+      - name: Pyright
+        run: uv run pyright
+
+      # tests/conftest.py defaults CLERK_SECRET_KEY and DATABASE_URL (in-memory
       # SQLite), so the suite needs no secrets and no live database.
+      # --cov enforces the fail_under floor in pyproject.toml.
       - name: Run pytest
-        run: uv run pytest
+        run: uv run pytest --cov
 
   frontend:
     name: Frontend checks
@@ -42,10 +53,10 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
 
       - name: Install Node
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@v7.1.0
         with:
           node-version: 24
           cache: npm
@@ -54,11 +65,70 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # The steps from here on are `make check`'s frontend half. Change both together.
       - name: Lint
         run: npm run lint
+
+      - name: Prettier
+        run: npm run format:check
 
       - name: Typecheck
         run: npm run typecheck
 
       - name: Run vitest
         run: npm run test
+
+      - name: Build
+        run: npm run build
+
+  migrations:
+    name: Migrations
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: maya
+          POSTGRES_PASSWORD: maya
+          POSTGRES_DB: maya
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U maya -d maya"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      # Two heads means two branches each added a migration on the same parent,
+      # and `alembic upgrade head` refuses to run until they are merged.
+      - name: Single migration head
+        run: |
+          heads="$(uv run alembic heads)"
+          echo "$heads"
+          test "$(echo "$heads" | wc -l)" -eq 1
+
+      # `alembic check` fails when the models and the migrations disagree.
+      - name: Upgrade and check a fresh SQLite database
+        env:
+          DATABASE_URL: sqlite+aiosqlite:///./ci-migrations.db
+        run: |
+          uv run alembic upgrade head
+          uv run alembic check
+
+      - name: Upgrade and check a fresh Postgres database
+        env:
+          DATABASE_URL: postgresql://maya:maya@localhost:5432/maya
+        run: |
+          uv run alembic upgrade head
+          uv run alembic check
