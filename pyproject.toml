@@ -23,7 +23,34 @@ dev = [
     "pytest>=8.0.0",
     "httpx>=0.27.0",
     "pytest-asyncio>=0.23.0",
+    "ruff>=0.17.6",
+    "pyright>=1.1.414",
+    "pytest-cov>=7.1.0",
 ]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+
+[tool.coverage.run]
+source = ["backend", "alembic_backfill"]
+branch = true
+
+[tool.coverage.report]
+# Just under the 88.46% measured when this floor was set. Raise it as coverage grows.
+fail_under = 88
+
+[tool.pyright]
+# A suppression that no longer suppresses anything fails the check.
+reportUnnecessaryTypeIgnoreComment = "error"
+
+[tool.ruff]
+# Matches the frontend's Prettier printWidth and most existing lines.
+line-length = 100
+
+[tool.ruff.lint.isort]
+# The repo's alembic/ folder holds migration scripts, not the alembic package.
+known-third-party = ["alembic"]
+
+[tool.ruff.lint.flake8-bugbear]
+# FastAPI's dependency injection is built on calls in argument defaults.
+extend-immutable-calls = ["fastapi.Depends"]

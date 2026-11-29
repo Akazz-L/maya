@@ -1,4 +1,5 @@
-import { defineConfig } from 'vitest/config';
+import { fileURLToPath } from 'node:url';
+import { configDefaults, defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
@@ -8,10 +9,19 @@ import tailwindcss from '@tailwindcss/vite';
 const API_ROUTES = ['/me', '/agents', '/billing', '/projects', '/static'];
 const BACKEND = `http://localhost:${process.env.BACKEND_PORT ?? 8000}`;
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [react(), tailwindcss()],
   // One .env at the repo root serves both sides; Vite exposes its VITE_* keys.
   envDir: '..',
+  // The E2E suite (`vite --mode e2e`) runs without a Clerk instance; see e2e/clerk-stub.tsx.
+  resolve:
+    mode === 'e2e'
+      ? {
+          alias: {
+            '@clerk/react': fileURLToPath(new URL('./e2e/clerk-stub.tsx', import.meta.url)),
+          },
+        }
+      : {},
   build: { outDir: 'dist' },
   server: {
     proxy: Object.fromEntries(API_ROUTES.map((route) => [route, BACKEND])),
@@ -26,5 +36,7 @@ export default defineConfig({
     execArgv: ['--no-experimental-webstorage'],
     globals: true,
     setupFiles: './src/test/setup.ts',
+    // Playwright's specs; `npm run e2e` runs them.
+    exclude: [...configDefaults.exclude, 'e2e/**'],
   },
-});
+}));

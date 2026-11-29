@@ -1,7 +1,7 @@
 """billing: Stripe customers and subscriptions
 
-Revision ID: 0009
-Revises: 0008
+Revision ID: 0010
+Revises: 0009
 Create Date: 2026-09-25
 
 A writer's plan comes from their Stripe subscription. users gains the Stripe
@@ -12,8 +12,8 @@ subscription as Stripe last reported it.
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0009"
-down_revision = "0008"
+revision = "0010"
+down_revision = "0009"
 branch_labels = None
 depends_on = None
 

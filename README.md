@@ -138,10 +138,18 @@ Generation itself still needs `ANTHROPIC_API_KEY` in `.env`; seeding does not.
 ```bash
 make test                     # backend (pytest)
 cd frontend && npm test       # frontend (vitest)
+make e2e                      # the whole app in a browser (Playwright)
 ```
 
 Frontend extras: `npm run test:watch`, `npm run typecheck`, `npm run lint`,
 `npm run format`.
+
+Run `make check` before you push.
+It runs the same gates as the `Backend tests` and `Frontend checks` CI jobs, in the same order: ruff lint and format, pyright, pytest with the coverage floor, then ESLint, Prettier, tsc, vitest and the Vite build.
+The `Migrations` CI job also upgrades a fresh SQLite and a fresh Postgres database to head, runs `alembic check` on each, and fails if there is more than one migration head.
+
+To fix formatting and whitespace as you commit, install the hooks once with `uvx pre-commit install`.
+They run the ruff and Prettier versions from the lockfiles, so they agree with CI.
 
 ## Make targets
 
@@ -152,8 +160,10 @@ Frontend extras: `npm run test:watch`, `npm run typecheck`, `npm run lint`,
 | `make frontend` | Vite dev server only, port 5173 |
 | `make install` | Install Python + frontend dependencies |
 | `make test` | Backend test suite |
+| `make check` | Every CI gate: lint, format, types, tests, coverage, build |
 | `make migrate` | `alembic upgrade head` |
 | `make seed` | Demo account + sample novel (safe to re-run) |
+| `make e2e` | Playwright suite (starts its own app, needs no secrets) |
 | `make help` | List all targets |
 
 ## How it works
@@ -161,6 +171,7 @@ Frontend extras: `npm run test:watch`, `npm run typecheck`, `npm run lint`,
 - [`docs/auth.md`](docs/auth.md): authentication with Clerk, from the sign-in form to the user row, with configuration, local development, tests and operations.
 - [`docs/billing.md`](docs/billing.md): plans and Stripe billing: which plan a writer is on and why, checkout, the portal, webhooks, setup and known limits.
 - [`docs/deployment.md`](docs/deployment.md): where configuration and secrets live in production, going live with Stripe, and safeguards to add.
+- [`docs/e2e.md`](docs/e2e.md): the end-to-end suite, what it runs for real and what it fakes, and how to reproduce a bug with it.
 
 ## Diagrams
 

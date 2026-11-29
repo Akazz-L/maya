@@ -16,7 +16,9 @@ const summaries: SummaryContext = {
 describe('SummarySources', () => {
   it('names the running record and the summaries the AI reads', () => {
     render(<SummarySources context={summaries} onOpen={() => {}} onOpenStory={() => {}} />);
-    expect(screen.getByRole('button', { name: /the story so far \(3 chapters\)/i })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /the story so far \(3 chapters\)/i }),
+    ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /the wastes/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /the gates/i })).toBeInTheDocument();
   });
@@ -58,9 +60,7 @@ describe('SummarySources', () => {
         onOpenStory={() => {}}
       />,
     );
-    expect(
-      screen.getByRole('button', { name: /story so far.*has changed/i }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /story so far.*has changed/i })).toBeInTheDocument();
   });
 
   it('says when the project is short enough to be read in full', () => {

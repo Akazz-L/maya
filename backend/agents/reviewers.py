@@ -51,8 +51,8 @@ _SUGGEST_RULES = (
     "requires; this replaces the passage verbatim.\n"
     "- `explanation`: one sentence naming the problem, written for the author — what contradicts "
     "what. Not an instruction, not a restatement of the fix.\n"
-    "- `severity`: \"critical\" for a contradiction a reader would catch, \"minor\" for a small "
-    "slip, \"style\" for a matter of taste.\n\n"
+    '- `severity`: "critical" for a contradiction a reader would catch, "minor" for a small '
+    'slip, "style" for a matter of taste.\n\n'
     "Order the fixes as they appear in the chapter. Add a one-line text reply saying what you "
     "found. If the chapter is clean, call no tool and say so in one line."
 )

@@ -28,9 +28,10 @@ class ChatBody(BaseModel):
     the model see the same turn however it was started.
     """
 
-    content: Annotated[
-        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=8000)
-    ] | None = None
+    content: (
+        Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=8000)]
+        | None
+    ) = None
     agent: str | None = None
 
     @model_validator(mode="after")
@@ -38,7 +39,9 @@ class ChatBody(BaseModel):
         if self.agent is None and not self.content:
             raise ValueError("Send either `content` or `agent`.")
         if self.agent is not None and self.agent not in REVIEWERS:
-            raise ValueError(f"Unknown agent {self.agent!r}. Choose one of: {', '.join(REVIEWERS)}.")
+            raise ValueError(
+                f"Unknown agent {self.agent!r}. Choose one of: {', '.join(REVIEWERS)}."
+            )
         return self
 
 
@@ -125,7 +128,7 @@ async def chat_stream(
                 db,
                 document.id,
                 len(messages),
-                content,
+                content,  # pyright: ignore[reportArgumentType] - ChatBody requires content when no agent is set
                 "".join(reply).strip(),
                 proposal,
                 agent=body.agent,
@@ -141,7 +144,7 @@ async def chat_stream(
                     "usage": (await meter.snapshot()).as_dict(),
                 }
             )
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - the stream has started, so any failure goes out as an error event
             # Whatever the calls billed before failing is written before the error goes out.
             await meter.flush()
             yield sse({"type": "error", "detail": str(e)})

@@ -9,7 +9,7 @@ import hashlib
 import hmac
 import json
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -22,10 +22,12 @@ from backend.db_models import Subscription, User
 from tests.conftest import TEST_CLERK_USER_ID
 
 WEBHOOK_SECRET = "whsec_unit_tests_only"
-NOW = datetime.now(timezone.utc)
+NOW = datetime.now(UTC)
 
 
-def stripe_subscription(sub_id="sub_1", price="price_pro", status="active", **fields) -> stripe.Subscription:
+def stripe_subscription(
+    sub_id="sub_1", price="price_pro", status="active", **fields
+) -> stripe.Subscription:
     start, end = NOW - timedelta(days=3), NOW + timedelta(days=27)
     return stripe.Subscription.construct_from(
         {
@@ -105,7 +107,9 @@ async def client(api_client):
 
 
 async def _user(db) -> User:
-    return (await db.execute(select(User).where(User.clerk_user_id == TEST_CLERK_USER_ID))).scalar_one()
+    return (
+        await db.execute(select(User).where(User.clerk_user_id == TEST_CLERK_USER_ID))
+    ).scalar_one()
 
 
 def signed(event: dict, secret: str = WEBHOOK_SECRET) -> tuple[bytes, dict]:
@@ -129,6 +133,7 @@ def subscription_event(customer="cus_1", kind="customer.subscription.updated") -
 # ---------------------------------------------------------------------------
 # Plans
 # ---------------------------------------------------------------------------
+
 
 @pytest.mark.asyncio
 async def test_plans_list_free_then_each_paid_plan(client, fake_stripe):
@@ -166,8 +171,11 @@ async def test_me_reports_the_free_plan_by_default(client, fake_stripe):
 # Checkout and the portal
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.asyncio
-async def test_checkout_creates_the_customer_once_and_subscribes_to_the_plan(client, db, fake_stripe):
+async def test_checkout_creates_the_customer_once_and_subscribes_to_the_plan(
+    client, db, fake_stripe
+):
     resp = await client.post("/billing/checkout", json={"plan": "pro"})
     assert resp.status_code == 200
     assert resp.json() == {"url": "https://checkout.stripe.test/c/1"}
@@ -215,6 +223,7 @@ async def test_the_portal_needs_a_billing_account(client, fake_stripe):
 # ---------------------------------------------------------------------------
 # Mirroring subscriptions
 # ---------------------------------------------------------------------------
+
 
 @pytest.mark.asyncio
 async def test_sync_puts_the_writer_on_the_plan_they_pay_for(client, fake_stripe):
@@ -266,6 +275,7 @@ async def test_sync_rewrites_rather_than_duplicates(client, db, fake_stripe):
 # ---------------------------------------------------------------------------
 # Webhooks
 # ---------------------------------------------------------------------------
+
 
 @pytest.mark.asyncio
 async def test_a_subscription_webhook_syncs_that_customer(client, fake_stripe):

@@ -13,9 +13,7 @@ from tests.conftest import TEST_CLERK_USER_ID
 
 def _parse_sse(text: str) -> list[dict]:
     return [
-        json.loads(chunk.replace("data: ", ""))
-        for chunk in text.split("\n\n")
-        if chunk.strip()
+        json.loads(chunk.replace("data: ", "")) for chunk in text.split("\n\n") if chunk.strip()
     ]
 
 
@@ -30,7 +28,9 @@ async def chapter(authed_client):
 
 @pytest_asyncio.fixture
 async def user(db):
-    return (await db.execute(select(User).where(User.clerk_user_id == TEST_CLERK_USER_ID))).scalar_one()
+    return (
+        await db.execute(select(User).where(User.clerk_user_id == TEST_CLERK_USER_ID))
+    ).scalar_one()
 
 
 async def _spend(db, user, dollars):
@@ -53,6 +53,7 @@ def budget(monkeypatch):
 # ---------------------------------------------------------------------------
 # GET / PATCH /me
 # ---------------------------------------------------------------------------
+
 
 @pytest.mark.asyncio
 async def test_me_starts_on_haiku_with_an_untouched_budget(authed_client):
@@ -103,6 +104,7 @@ async def test_me_requires_auth(api_client):
 # The chosen model reaches the agents
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.asyncio
 async def test_generation_runs_on_the_model_the_writer_picked(chapter, sample_scene_plan):
     client, project_id, doc_id = chapter
@@ -117,6 +119,7 @@ async def test_generation_runs_on_the_model_the_writer_picked(chapter, sample_sc
 # ---------------------------------------------------------------------------
 # Metering
 # ---------------------------------------------------------------------------
+
 
 @pytest.mark.asyncio
 async def test_a_plan_records_what_it_cost(chapter, sample_scene_plan, db, user):
@@ -252,9 +255,9 @@ async def test_summaries_stay_metered_when_the_generation_after_them_fails(
             f"backend.routes.generate.{agent}",
             new=AsyncMock(side_effect=RuntimeError("model exploded")),
         ),
+        pytest.raises(RuntimeError, match="model exploded"),
     ):
-        with pytest.raises(RuntimeError, match="model exploded"):
-            await client.post(f"/projects/{project_id}/documents/{doc_id}/{path}")
+        await client.post(f"/projects/{project_id}/documents/{doc_id}/{path}")
 
     assert await _operations(db) == ["summarize"]
 
@@ -282,13 +285,16 @@ async def test_summaries_stay_metered_when_the_stream_after_them_fails(
             f"/projects/{project_id}/documents/{doc_id}/chat/stream", json={"agent": "continuity"}
         )
 
-    assert "model exploded" in next(f for f in _parse_sse(resp.text) if f["type"] == "error")["detail"]
+    assert (
+        "model exploded" in next(f for f in _parse_sse(resp.text) if f["type"] == "error")["detail"]
+    )
     assert await _operations(db) == ["summarize"]
 
 
 # ---------------------------------------------------------------------------
 # The budget gate
 # ---------------------------------------------------------------------------
+
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
@@ -306,9 +312,7 @@ async def test_every_generation_route_refuses_once_the_budget_is_spent(
     client, project_id, doc_id = chapter
     await _spend(db, user, 5.00)
 
-    resp = await client.post(
-        f"/projects/{project_id}/documents/{doc_id}/{path}", json=body
-    )
+    resp = await client.post(f"/projects/{project_id}/documents/{doc_id}/{path}", json=body)
     assert resp.status_code == 402
     assert "used up" in resp.json()["detail"]
 

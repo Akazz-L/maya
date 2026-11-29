@@ -157,7 +157,10 @@ def render_bible_markdown(data: dict) -> str:
         ("## Characters", _characters(data.get("characters"))),
         ("## World", _world(data.get("world"))),
         ("## Style", _style(data.get("style_guide"))),
-        ("## Timeline", _bullets(data.get("timeline")) and ["", *_bullets(data.get("timeline"))] or []),
+        (
+            "## Timeline",
+            _bullets(data.get("timeline")) and ["", *_bullets(data.get("timeline"))] or [],
+        ),
     ]
 
     lines: list[str] = []
@@ -231,7 +234,9 @@ async def test_backfill_converts_bible_chapters_and_outline(db):
         },
     )
     await db.execute(
-        text("INSERT INTO chapters (id, project_id, number, draft, status) VALUES (:i, :p, 1, :d, 'accepted')"),
+        text(
+            "INSERT INTO chapters (id, project_id, number, draft, status) VALUES (:i, :p, 1, :d, 'accepted')"
+        ),
         {"i": uuid.uuid4().hex, "p": project_id.hex, "d": "The gates stood open."},
     )
     await db.commit()
@@ -338,7 +343,9 @@ class Document(Base):
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
-    project_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
+    )
     title: Mapped[str] = mapped_column(String(255), nullable=False, default="Untitled")
     kind: Mapped[str] = mapped_column(String(16), nullable=False, default="chapter")
     body: Mapped[str] = mapped_column(Text, nullable=False, default="")
@@ -349,7 +356,9 @@ class Document(Base):
     summary_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     position: Mapped[int] = mapped_column(nullable=False, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, onupdate=_now)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_now, onupdate=_now
+    )
 
     project: Mapped["Project"] = relationship("Project", back_populates="documents")
 ```
@@ -357,7 +366,9 @@ class Document(Base):
 Add the reverse relationship to `Project` (after the `chapters` line):
 
 ```python
-    documents: Mapped[list["Document"]] = relationship("Document", back_populates="project", cascade="all, delete-orphan")
+documents: Mapped[list["Document"]] = relationship(
+    "Document", back_populates="project", cascade="all, delete-orphan"
+)
 ```
 
 - [ ] **Step 4: Write the backfill module**
@@ -493,7 +504,12 @@ def upgrade() -> None:
     op.create_table(
         "documents",
         sa.Column("id", UUID(as_uuid=True), primary_key=True, default=uuid.uuid4),
-        sa.Column("project_id", UUID(as_uuid=True), sa.ForeignKey("projects.id", ondelete="CASCADE"), nullable=False),
+        sa.Column(
+            "project_id",
+            UUID(as_uuid=True),
+            sa.ForeignKey("projects.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
         sa.Column("title", sa.String(255), nullable=False, server_default="Untitled"),
         sa.Column("kind", sa.String(16), nullable=False, server_default="chapter"),
         sa.Column("body", sa.Text, nullable=False, server_default=""),
@@ -902,7 +918,9 @@ async def test_create_defaults_to_chapter(authed_client):
 @pytest.mark.asyncio
 async def test_patch_updates_title_body_and_brief(authed_client):
     client, project_id = authed_client
-    doc_id = (await client.post(f"/projects/{project_id}/documents", json={"title": "Ch 1"})).json()["id"]
+    doc_id = (
+        await client.post(f"/projects/{project_id}/documents", json={"title": "Ch 1"})
+    ).json()["id"]
 
     resp = await client.patch(
         f"/projects/{project_id}/documents/{doc_id}",
@@ -941,7 +959,9 @@ async def test_reorder(authed_client):
     )
     assert resp.status_code == 204
     assert [d["title"] for d in (await client.get(f"/projects/{project_id}/documents")).json()] == [
-        "Story Bible", "B", "A",
+        "Story Bible",
+        "B",
+        "A",
     ]
 
 
@@ -1119,10 +1139,15 @@ async def create_project(
     db.add(project)
     await db.flush()
     # Every project opens on a story bible; seed it with the conventional headings.
-    db.add(Document(
-        project_id=project.id, title="Story Bible", kind="bible",
-        body=BIBLE_TEMPLATE, position=0,
-    ))
+    db.add(
+        Document(
+            project_id=project.id,
+            title="Story Bible",
+            kind="bible",
+            body=BIBLE_TEMPLATE,
+            position=0,
+        )
+    )
     await db.commit()
     return {"project_id": str(project.id), "name": project.name}
 ```
@@ -1236,7 +1261,9 @@ async def test_summarize_returns_text():
     from backend.agents import summarizer
 
     with patch.object(
-        summarizer.client.messages, "create", new=AsyncMock(return_value=_Response("Elena arrives."))
+        summarizer.client.messages,
+        "create",
+        new=AsyncMock(return_value=_Response("Elena arrives.")),
     ):
         assert await summarizer.summarize_node("Long chapter prose.") == "Elena arrives."
 
@@ -1520,8 +1547,12 @@ async def _chapter(db, project_id, position, body, **kw):
     from backend.db_models import Document
 
     doc = Document(
-        project_id=project_id, title=f"Ch {position}", kind="chapter",
-        body=body, position=position, **kw,
+        project_id=project_id,
+        title=f"Ch {position}",
+        kind="chapter",
+        body=body,
+        position=position,
+        **kw,
     )
     db.add(doc)
     await db.commit()
@@ -1685,9 +1716,7 @@ import pytest_asyncio
 
 def _parse_sse(text: str) -> list[dict]:
     return [
-        json.loads(chunk.replace("data: ", ""))
-        for chunk in text.split("\n\n")
-        if chunk.strip()
+        json.loads(chunk.replace("data: ", "")) for chunk in text.split("\n\n") if chunk.strip()
     ]
 
 
@@ -1731,7 +1760,9 @@ async def test_plan_uses_the_document_brief_not_an_outline(chapter, sample_scene
 @pytest.mark.asyncio
 async def test_plan_on_a_note_returns_400(authed_client):
     client, project_id = authed_client
-    note = (await client.post(f"/projects/{project_id}/documents", json={"kind": "note"})).json()["id"]
+    note = (await client.post(f"/projects/{project_id}/documents", json={"kind": "note"})).json()[
+        "id"
+    ]
     resp = await client.post(f"/projects/{project_id}/documents/{note}/plan")
     assert resp.status_code == 400
 
@@ -1760,7 +1791,9 @@ async def test_draft_stream_appends_to_the_body(chapter, sample_scene_plan):
 
 
 @pytest.mark.asyncio
-async def test_draft_stream_fills_an_empty_body_without_leading_blank_lines(chapter, sample_scene_plan):
+async def test_draft_stream_fills_an_empty_body_without_leading_blank_lines(
+    chapter, sample_scene_plan
+):
     client, project_id, doc_id = chapter
 
     async def fake_stream(state):
@@ -1815,8 +1848,12 @@ async def test_check_reads_the_body_and_persists_issues(chapter, sample_scene_pl
         json={"body": "Elena raised her right hand.", "plan": sample_scene_plan},
     )
     issues = [
-        {"issue": "Elena is left-handed", "severity": "critical",
-         "location": "para 1", "suggested_fix": "left hand"}
+        {
+            "issue": "Elena is left-handed",
+            "severity": "critical",
+            "location": "para 1",
+            "suggested_fix": "left hand",
+        }
     ]
     with patch(
         "backend.routes.generate.checker_node",
@@ -1824,7 +1861,9 @@ async def test_check_reads_the_body_and_persists_issues(chapter, sample_scene_pl
     ):
         resp = await client.post(f"/projects/{project_id}/documents/{doc_id}/check")
     assert resp.json()["issues"] == issues
-    assert (await client.get(f"/projects/{project_id}/documents/{doc_id}")).json()["issues"] == issues
+    assert (await client.get(f"/projects/{project_id}/documents/{doc_id}")).json()[
+        "issues"
+    ] == issues
 
 
 @pytest.mark.asyncio
@@ -1835,8 +1874,14 @@ async def test_revise_stream_replaces_the_body(chapter, sample_scene_plan):
         json={
             "body": "Elena raised her right hand.",
             "plan": sample_scene_plan,
-            "issues": [{"issue": "handedness", "severity": "critical",
-                        "location": "p1", "suggested_fix": "left"}],
+            "issues": [
+                {
+                    "issue": "handedness",
+                    "severity": "critical",
+                    "location": "p1",
+                    "suggested_fix": "left",
+                }
+            ],
         },
     )
 
@@ -1890,7 +1935,9 @@ def _sse(data: dict) -> str:
 _SSE_HEADERS = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
 
 
-async def _require_chapter(db: AsyncSession, project_id: uuid.UUID, document_id: uuid.UUID) -> Document:
+async def _require_chapter(
+    db: AsyncSession, project_id: uuid.UUID, document_id: uuid.UUID
+) -> Document:
     document = await get_document(db, project_id, document_id)
     if document.kind != "chapter":
         raise HTTPException(

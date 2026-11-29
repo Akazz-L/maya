@@ -74,7 +74,7 @@ async def start_checkout(
 async def open_portal(current_user: User = Depends(get_current_user)):
     if not current_user.stripe_customer_id:
         raise HTTPException(status_code=409, detail="There is no billing account to manage yet.")
-    return RedirectResponse(url=await billing.portal_url(current_user))
+    return RedirectResponse(url=await billing.portal_url(current_user.stripe_customer_id))
 
 
 @router.post("/sync", status_code=204)

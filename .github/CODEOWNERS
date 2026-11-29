@@ -1,0 +1,9 @@
+# The owner reviews changes to auth, ownership checks, schema history, deploy config, CI, and agent rules.
+/backend/auth.py @Akazz-L
+/backend/routes/deps.py @Akazz-L
+/alembic/versions/ @Akazz-L
+/Dockerfile @Akazz-L
+/railway.toml @Akazz-L
+/.github/ @Akazz-L
+/.claude/ @Akazz-L
+/CLAUDE.md @Akazz-L

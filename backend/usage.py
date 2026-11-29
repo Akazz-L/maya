@@ -10,7 +10,7 @@ import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from decimal import Decimal
 
 from fastapi import Depends, HTTPException
@@ -27,9 +27,7 @@ _MICRO = Decimal(1_000_000)
 
 
 def month_start(now: datetime) -> datetime:
-    return now.astimezone(timezone.utc).replace(
-        day=1, hour=0, minute=0, second=0, microsecond=0
-    )
+    return now.astimezone(UTC).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
 
 
 def next_month_start(now: datetime) -> datetime:
@@ -41,7 +39,7 @@ def next_month_start(now: datetime) -> datetime:
 
 def _utc(moment: datetime) -> datetime:
     """SQLite hands timestamps back without their zone; every one stored is UTC."""
-    return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
 
 
 #: Stripe statuses that pay for the plan. A cancelled subscription stays
@@ -64,7 +62,7 @@ class Entitlement:
 
 
 async def entitlement(db: AsyncSession, user: User, now: datetime | None = None) -> Entitlement:
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     result = await db.execute(
         select(Subscription).where(
             Subscription.user_id == user.id,
@@ -146,7 +144,7 @@ async def snapshot(
     now: datetime | None = None,
     current: Entitlement | None = None,
 ) -> UsageSnapshot:
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     current = current or await entitlement(db, user, now)
     spent = await spent_micro_usd(db, user.id, current.period_start)
     budget = current.budget_micro_usd

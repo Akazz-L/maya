@@ -295,9 +295,9 @@ async def test_rewrite_stream_emits_an_error_frame(chapter):
 @pytest.mark.asyncio
 async def test_rewrite_stream_on_a_note_returns_400(authed_client):
     client, project_id = authed_client
-    note = (
-        await client.post(f"/projects/{project_id}/documents", json={"kind": "note"})
-    ).json()["id"]
+    note = (await client.post(f"/projects/{project_id}/documents", json={"kind": "note"})).json()[
+        "id"
+    ]
     resp = await client.post(
         f"/projects/{project_id}/documents/{note}/rewrite/stream",
         json={"instruction": "tighten", "selection": "Some prose."},
@@ -316,9 +316,7 @@ async def test_rewrite_stream_on_a_note_returns_400(authed_client):
 )
 async def test_rewrite_stream_rejects_empty_input(chapter, body):
     client, project_id, doc_id = chapter
-    resp = await client.post(
-        f"/projects/{project_id}/documents/{doc_id}/rewrite/stream", json=body
-    )
+    resp = await client.post(f"/projects/{project_id}/documents/{doc_id}/rewrite/stream", json=body)
     assert resp.status_code == 422
 ```
 

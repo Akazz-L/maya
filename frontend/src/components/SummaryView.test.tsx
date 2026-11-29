@@ -85,7 +85,9 @@ describe('SummaryView', () => {
 
   it('warns that an edited summary may no longer fit the chapter', () => {
     render(<Controlled initial="Elena left home." status="edited_stale" />);
-    expect(screen.getByRole('status')).toHaveTextContent(/chapter has changed since you wrote this/i);
+    expect(screen.getByRole('status')).toHaveTextContent(
+      /chapter has changed since you wrote this/i,
+    );
     // It is still what the AI reads, which is the part a writer needs to know.
     expect(screen.getByRole('status')).toHaveTextContent(/still what the AI reads/i);
   });

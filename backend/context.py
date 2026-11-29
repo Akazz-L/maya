@@ -87,9 +87,7 @@ def closing_prose(body: str, max_words: int = VOICE_SAMPLE_WORDS) -> str:
     return "\n\n".join(taken)
 
 
-async def prior_chapters(
-    db: AsyncSession, project_id: uuid.UUID, position: int
-) -> list[Document]:
+async def prior_chapters(db: AsyncSession, project_id: uuid.UUID, position: int) -> list[Document]:
     """Every written chapter before `position`, in order.
 
     Notes are not chapters and an empty chapter has nothing to say, so neither
@@ -166,7 +164,7 @@ async def ensure_summaries(
     # so every DB write happens after the gather returns.
     results = await asyncio.gather(*(one(d) for d in stale), return_exceptions=True)
     failure: BaseException | None = None
-    for document, result in zip(stale, results):
+    for document, result in zip(stale, results, strict=True):
         if isinstance(result, BaseException):
             failure = failure or result
             continue
@@ -194,7 +192,8 @@ async def build_previous_window(
     """
     window = (await prior_chapters(db, project_id, position))[-WINDOW:]
     await ensure_summaries(db, window, model_key, on_usage, confirmed=confirmed)
-    return [(d.title, d.summary) for d in window]
+    # ensure_summaries just gave every chapter in the window a summary.
+    return [(d.title, d.summary) for d in window]  # pyright: ignore[reportReturnType]
 
 
 async def ensure_digest(
@@ -218,14 +217,16 @@ async def ensure_digest(
     if document.digest and (document.digest_edited or document.digest_hash == expected):
         return document.digest
 
+    # Every caller runs ensure_summaries over `older` first, and a covered prefix
+    # means a stored digest exists, so none of these are None.
     covered = _covered_prefix(document, older)
     if covered is not None and covered < len(older):
         text = document.digest
         for source in older[covered:]:
-            text, usage = await fold_digest(text, source.title, source.summary, model_key)
+            text, usage = await fold_digest(text, source.title, source.summary, model_key)  # pyright: ignore[reportArgumentType]
             on_usage(usage)
     else:
-        text, usage = await write_digest([(d.title, d.summary) for d in older], model_key)
+        text, usage = await write_digest([(d.title, d.summary) for d in older], model_key)  # pyright: ignore[reportArgumentType]
         on_usage(usage)
 
     document.digest = text

@@ -1,9 +1,7 @@
 import logging
-import uuid
 from contextlib import asynccontextmanager
-from pathlib import Path
-
 from datetime import datetime
+from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi.responses import FileResponse, JSONResponse
@@ -12,23 +10,24 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
-_logger = logging.getLogger(__name__)
-
 from backend.agents.reviewers import reviewer_options
 from backend.auth import get_current_user
-from backend.billing import BillingDisabled
 from backend.bible_markdown import BIBLE_TEMPLATE
+from backend.billing import BillingDisabled
 from backend.db import get_db, init_db
 from backend.db_models import Document, Project, User
+from backend.llm import MODELS
 from backend.routes import billing as billing_routes
 from backend.routes import chat as chat_routes
 from backend.routes import documents as documents_routes
-from backend.llm import MODELS
 from backend.routes import generate as generate_routes
+from backend.routes.deps import require_project
 from backend.settings import get_clerk_authorized_parties, get_clerk_secret_key
 from backend.usage import entitlement
 from backend.usage import snapshot as usage_snapshot
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
+_logger = logging.getLogger(__name__)
 
 _FRONTEND_DIR = Path(__file__).parent.parent / "frontend"
 _DIST_DIR = _FRONTEND_DIR / "dist"
@@ -50,7 +49,9 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Maya", lifespan=lifespan)
 # Hashed JS/CSS emitted by `vite build`. check_dir=False so the backend still
 # boots before the first `npm run build` has produced frontend/dist.
-app.mount("/assets", StaticFiles(directory=str(_DIST_DIR / "assets"), check_dir=False), name="assets")
+app.mount(
+    "/assets", StaticFiles(directory=str(_DIST_DIR / "assets"), check_dir=False), name="assets"
+)
 # Backwards-compatible mount for any /static/* assets referenced directly.
 app.mount("/static", StaticFiles(directory=str(_FRONTEND_DIR), check_dir=False), name="static")
 
@@ -63,6 +64,7 @@ async def billing_disabled(request: Request, exc: BillingDisabled):
 # ---------------------------------------------------------------------------
 # Account: model choice, plan and AI budget
 # ---------------------------------------------------------------------------
+
 
 class ModelOption(BaseModel):
     key: str
@@ -143,6 +145,7 @@ async def update_me(
 # Specialist agents
 # ---------------------------------------------------------------------------
 
+
 class AgentOption(BaseModel):
     key: str
     label: str
@@ -161,6 +164,7 @@ def list_agents(current_user: User = Depends(get_current_user)):
 # Projects
 # ---------------------------------------------------------------------------
 
+
 class ProjectCreateRequest(BaseModel):
     name: str
 
@@ -175,13 +179,15 @@ async def create_project(
     db.add(project)
     await db.flush()
     # Every project opens on a story bible; seed it with the conventional headings.
-    db.add(Document(
-        project_id=project.id,
-        title="Story Bible",
-        kind="bible",
-        body=BIBLE_TEMPLATE,
-        position=0,
-    ))
+    db.add(
+        Document(
+            project_id=project.id,
+            title="Story Bible",
+            kind="bible",
+            body=BIBLE_TEMPLATE,
+            position=0,
+        )
+    )
     await db.commit()
     return {"project_id": str(project.id), "name": project.name}
 
@@ -197,15 +203,7 @@ async def list_projects(
 
 
 @app.get("/projects/{project_id}")
-async def get_project(
-    project_id: uuid.UUID,
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    result = await db.execute(select(Project).where(Project.id == project_id))
-    project = result.scalar_one_or_none()
-    if not project or project.user_id != current_user.id:
-        raise HTTPException(status_code=404, detail="Project not found")
+async def get_project(project: Project = Depends(require_project)):
     return {"project_id": str(project.id), "name": project.name}
 
 
@@ -222,6 +220,7 @@ app.include_router(billing_routes.router)
 # ---------------------------------------------------------------------------
 # Frontend
 # ---------------------------------------------------------------------------
+
 
 def _serve_spa() -> FileResponse:
     if not _INDEX_HTML.exists():

@@ -1,14 +1,28 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
-from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Index, JSON, String, Text, UniqueConstraint, Uuid, false, func, text
+from sqlalchemy import (
+    JSON,
+    BigInteger,
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Index,
+    String,
+    Text,
+    UniqueConstraint,
+    Uuid,
+    false,
+    func,
+    text,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 from backend.llm import DEFAULT_MODEL_KEY
 
 
 def _now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 class Base(DeclarativeBase):
@@ -36,23 +50,33 @@ class User(Base):
     stripe_customer_id: Mapped[str | None] = mapped_column(String(64), unique=True, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
-    projects: Mapped[list["Project"]] = relationship("Project", back_populates="owner", cascade="all, delete-orphan")
+    projects: Mapped[list["Project"]] = relationship(
+        "Project", back_populates="owner", cascade="all, delete-orphan"
+    )
 
 
 class Project(Base):
     __tablename__ = "projects"
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
-    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     bible_content: Mapped[str] = mapped_column(Text, nullable=False, default="")
     outline_content: Mapped[str] = mapped_column(Text, nullable=False, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, onupdate=_now)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_now, onupdate=_now
+    )
 
     owner: Mapped["User"] = relationship("User", back_populates="projects")
-    chapters: Mapped[list["Chapter"]] = relationship("Chapter", back_populates="project", cascade="all, delete-orphan")
-    documents: Mapped[list["Document"]] = relationship("Document", back_populates="project", cascade="all, delete-orphan")
+    chapters: Mapped[list["Chapter"]] = relationship(
+        "Chapter", back_populates="project", cascade="all, delete-orphan"
+    )
+    documents: Mapped[list["Document"]] = relationship(
+        "Document", back_populates="project", cascade="all, delete-orphan"
+    )
 
 
 class Chapter(Base):
@@ -60,18 +84,26 @@ class Chapter(Base):
     __table_args__ = (UniqueConstraint("project_id", "number", name="uq_chapter_project_number"),)
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
-    project_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
+    )
     number: Mapped[int] = mapped_column(nullable=False)
     plan: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     draft: Mapped[str | None] = mapped_column(Text, nullable=True)
     issues: Mapped[list | None] = mapped_column(JSON, nullable=True)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="draft")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, onupdate=_now)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_now, onupdate=_now
+    )
 
     project: Mapped["Project"] = relationship("Project", back_populates="chapters")
-    draft_state: Mapped["DraftState | None"] = relationship("DraftState", back_populates="chapter", uselist=False, cascade="all, delete-orphan")
-    summary: Mapped["Summary | None"] = relationship("Summary", back_populates="chapter", uselist=False, cascade="all, delete-orphan")
+    draft_state: Mapped["DraftState | None"] = relationship(
+        "DraftState", back_populates="chapter", uselist=False, cascade="all, delete-orphan"
+    )
+    summary: Mapped["Summary | None"] = relationship(
+        "Summary", back_populates="chapter", uselist=False, cascade="all, delete-orphan"
+    )
 
 
 class Document(Base):
@@ -89,7 +121,9 @@ class Document(Base):
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
-    project_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
+    )
     title: Mapped[str] = mapped_column(String(255), nullable=False, default="Untitled")
     kind: Mapped[str] = mapped_column(String(16), nullable=False, default="chapter")
     body: Mapped[str] = mapped_column(Text, nullable=False, default="")
@@ -100,7 +134,9 @@ class Document(Base):
     #: The writer wrote this summary themselves. It is then never replaced
     #: automatically, however far the body drifts from it: a corrected
     #: continuity fact outranks a fresh one the model invented.
-    summary_edited: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
+    summary_edited: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
+    )
     #: "The story so far", as it stood before THIS chapter: every earlier
     #: chapter outside the summary window, folded into one running digest.
     #: Held per chapter rather than per project because it is a prefix — the
@@ -108,12 +144,18 @@ class Document(Base):
     digest: Mapped[str | None] = mapped_column(Text, nullable=True)
     #: Hash of the (document id, summary hash) pairs the digest was folded from.
     digest_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    digest_edited: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
+    digest_edited: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
+    )
     position: Mapped[int] = mapped_column(nullable=False, default=0)
     # server_default as well as default, so the migration's raw-SQL backfill and
     # the ORM agree. Without it, an INSERT that bypasses the ORM hits NOT NULL.
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, server_default=func.now())
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, onupdate=_now, server_default=func.now())
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_now, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_now, onupdate=_now, server_default=func.now()
+    )
 
     project: Mapped["Project"] = relationship("Project", back_populates="documents")
 
@@ -134,7 +176,9 @@ class ChatMessage(Base):
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
-    document_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("documents.id", ondelete="CASCADE"), nullable=False, index=True)
+    document_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("documents.id", ondelete="CASCADE"), nullable=False, index=True
+    )
     position: Mapped[int] = mapped_column(nullable=False)
     #: user | assistant
     role: Mapped[str] = mapped_column(String(16), nullable=False)
@@ -143,19 +187,25 @@ class ChatMessage(Base):
     #: or NULL for an ordinary message the writer typed.
     agent: Mapped[str | None] = mapped_column(String(32), nullable=True)
     proposal: Mapped[dict | None] = mapped_column(JSON, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, server_default=func.now())
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_now, server_default=func.now()
+    )
 
 
 class DraftState(Base):
     __tablename__ = "draft_states"
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
-    chapter_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("chapters.id", ondelete="CASCADE"), unique=True, nullable=False)
+    chapter_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("chapters.id", ondelete="CASCADE"), unique=True, nullable=False
+    )
     step: Mapped[str] = mapped_column(String(20), nullable=False)
     scene_plan: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     draft: Mapped[str | None] = mapped_column(Text, nullable=True)
     issues: Mapped[list | None] = mapped_column(JSON, nullable=True)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, onupdate=_now)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_now, onupdate=_now
+    )
 
     chapter: Mapped["Chapter"] = relationship("Chapter", back_populates="draft_state")
 
@@ -164,7 +214,9 @@ class Summary(Base):
     __tablename__ = "summaries"
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
-    chapter_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("chapters.id", ondelete="CASCADE"), unique=True, nullable=False)
+    chapter_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("chapters.id", ondelete="CASCADE"), unique=True, nullable=False
+    )
     text: Mapped[str] = mapped_column(Text, nullable=False)
 
     chapter: Mapped["Chapter"] = relationship("Chapter", back_populates="summary")
@@ -182,8 +234,12 @@ class UsageEvent(Base):
     __table_args__ = (Index("ix_usage_events_user_created", "user_id", "created_at"),)
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
-    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, server_default=func.now())
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_now, server_default=func.now()
+    )
     model_key: Mapped[str] = mapped_column(String(16), nullable=False)
     #: plan | chat | review | rewrite | summarize | digest (draft, check and revise on
     #: rows written before chat and inline review replaced those routes)
@@ -209,7 +265,9 @@ class Subscription(Base):
     __tablename__ = "subscriptions"
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
-    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
     stripe_subscription_id: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
     stripe_price_id: Mapped[str] = mapped_column(String(64), nullable=False)
     #: Stripe's status: active, trialing, past_due, canceled, unpaid, ...
@@ -218,4 +276,6 @@ class Subscription(Base):
     current_period_end: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     #: When a cancellation takes effect; NULL while the subscription renews.
     cancel_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, onupdate=_now)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_now, onupdate=_now
+    )

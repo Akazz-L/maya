@@ -118,6 +118,9 @@ Re-running `make seed` reuses the Clerk user, resets its password and replaces t
   It generates an RSA key, signs tokens with it, and points `CLERK_JWT_KEY` at the public half: a valid token passes, and an expired, wrongly signed, other-origin or malformed one is a `401`.
 - **The frontend** mocks `@clerk/react` once, in `src/test/clerk.ts`, installed by `src/test/setup.ts`.
   Tests steer it through the exported `clerk` object: who is signed in, and which token the API calls carry.
+- **The E2E suite** keeps the real verification, too: it signs its own tokens and gives the backend the public key as `CLERK_JWT_KEY`.
+  In the browser, `vite --mode e2e` swaps `@clerk/react` for a stand-in that holds the suite's token.
+  [`e2e.md`](e2e.md) has the details.
 
 ## Operations
 

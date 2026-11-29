@@ -99,9 +99,7 @@ async def list_documents(db: AsyncSession, project_id: uuid.UUID) -> list[Docume
     return list(result.scalars())
 
 
-async def get_document(
-    db: AsyncSession, project_id: uuid.UUID, document_id: uuid.UUID
-) -> Document:
+async def get_document(db: AsyncSession, project_id: uuid.UUID, document_id: uuid.UUID) -> Document:
     result = await db.execute(
         select(Document).where(Document.id == document_id, Document.project_id == project_id)
     )
@@ -155,9 +153,7 @@ async def update_document(db: AsyncSession, document: Document, **fields) -> Doc
     return document
 
 
-async def delete_document(
-    db: AsyncSession, project_id: uuid.UUID, document_id: uuid.UUID
-) -> None:
+async def delete_document(db: AsyncSession, project_id: uuid.UUID, document_id: uuid.UUID) -> None:
     document = await get_document(db, project_id, document_id)
     if document.kind == "bible":
         raise HTTPException(status_code=409, detail="The story bible cannot be deleted")
@@ -188,8 +184,6 @@ async def reorder_documents(
 
 async def get_bible_body(db: AsyncSession, project_id: uuid.UUID) -> str:
     result = await db.execute(
-        select(Document.body).where(
-            Document.project_id == project_id, Document.kind == "bible"
-        )
+        select(Document.body).where(Document.project_id == project_id, Document.kind == "bible")
     )
     return result.scalar_one_or_none() or ""

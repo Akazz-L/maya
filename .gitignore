@@ -7,6 +7,7 @@ __pycache__/
 chapters/
 summaries/
 .pytest_cache/
+.coverage
 NOTES.md
 .python-version
 *.db
@@ -15,4 +16,6 @@ NOTES.md
 # branches; committed as gitlinks they became broken submodule pointers to
 # paths that exist on one machine. Plans and specs under .claude stay tracked.
 .claude/worktrees/
+# Personal Claude Code overrides. The shared .claude/settings.json is tracked.
+.claude/settings.local.json
 .superpowers/brainstorm/

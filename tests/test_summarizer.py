@@ -13,7 +13,7 @@ class _Block:
 
 class _Response:
     def __init__(self, text):
-        self.content = [_Block(text)]
+        self.content: list[object] = [_Block(text)]
         self.stop_reason = "end_turn"
         stub_usage(self)
 
@@ -65,6 +65,8 @@ async def test_summarize_raises_on_empty_content():
 
     empty = _Response("x")
     empty.content = []
-    with patch.object(summarizer.client.messages, "create", new=AsyncMock(return_value=empty)):
-        with pytest.raises(ValueError):
-            await summarizer.summarize_node("prose", MODEL_KEY)
+    with (
+        patch.object(summarizer.client.messages, "create", new=AsyncMock(return_value=empty)),
+        pytest.raises(ValueError),
+    ):
+        await summarizer.summarize_node("prose", MODEL_KEY)
