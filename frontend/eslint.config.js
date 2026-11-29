@@ -23,6 +23,11 @@ export default tseslint.config(
     },
   },
   {
+    // The Clerk stand-in exports hooks beside components, as @clerk/react does.
+    files: ['e2e/clerk-stub.tsx'],
+    rules: { 'react-refresh/only-export-components': 'off' },
+  },
+  {
     // Test files run under Vitest globals + jsdom.
     files: ['**/*.test.{ts,tsx}', 'src/test/**'],
     languageOptions: {
