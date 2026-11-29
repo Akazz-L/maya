@@ -62,6 +62,6 @@ Assert what the writer sees, or what the backend returns to `request`; reload th
 
 ## In CI
 
-`.github/workflows/e2e.yml` runs the suite on every pull request and on `main`.
+`.github/workflows/e2e.yml` runs the suite on every pull request and on `main` and `develop`.
 A failing run uploads `playwright-results`: a trace and a screenshot for each failed test, and the HTML report.
 A flaky test fails the run; the config allows no retries.

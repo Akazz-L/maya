@@ -1,0 +1,39 @@
+name: Promote develop to main
+
+# `main` is the Railway staging branch: a push to it deploys. Only squash merges
+# are enabled, so a develop -> main PR would rewrite history and the two branches
+# would diverge. A fast-forward push keeps `main` an exact prefix of `develop`.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  checks: read
+
+concurrency:
+  group: promote
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: develop
+          fetch-depth: 0
+
+      # Never ship a develop commit whose checks are red or still running.
+      - name: Require green checks on develop
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha="$(git rev-parse HEAD)"
+          bad="$(gh api "repos/${{ github.repository }}/commits/$sha/check-runs?per_page=100" \
+            --jq '[.check_runs[] | select(.name != "promote" and (.conclusion != "success" and .conclusion != "skipped" and .conclusion != "neutral"))] | length')"
+          total="$(gh api "repos/${{ github.repository }}/commits/$sha/check-runs" --jq .total_count)"
+          echo "$sha: $total check runs, $bad not green"
+          test "$total" -gt 0 && test "$bad" -eq 0
+
+      - name: Fast-forward main to develop
+        run: git push origin HEAD:main

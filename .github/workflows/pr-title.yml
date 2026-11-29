@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # PRs are squash-merged, so the PR title becomes the commit subject on
-      # main — validating it here is what keeps the history conventional.
+      # develop — validating it here is what keeps the history conventional.
       - uses: amannn/action-semantic-pull-request@v6
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
