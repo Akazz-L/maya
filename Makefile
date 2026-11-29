@@ -47,5 +47,5 @@ seed: migrate ## Create the demo account and its sample novel (safe to re-run)
 	uv run python scripts/seed_demo.py
 
 .PHONY: e2e
-e2e: ## Run the Playwright suite against the running app (no secrets needed)
+e2e: ## Run the Playwright suite; it starts its own app and needs no secrets
 	cd frontend && npx playwright install chromium && npm run e2e

@@ -139,7 +139,7 @@ They run the ruff and Prettier versions from the lockfiles, so they agree with C
 | `make check` | Every CI gate: lint, format, types, tests, coverage, build |
 | `make migrate` | `alembic upgrade head` |
 | `make seed` | Demo account + sample novel (safe to re-run) |
-| `make e2e` | Playwright suite against the running app |
+| `make e2e` | Playwright suite (starts its own app, needs no secrets) |
 | `make help` | List all targets |
 
 ## How it works
