@@ -68,10 +68,15 @@ def get_clerk_authorized_parties() -> list[str]:
     """
     raw = os.getenv("CLERK_AUTHORIZED_PARTIES")
     if raw is None:
+        # Railway injects the service's public domain, so a deploy there needs
+        # no manual setting.
+        if domain := os.getenv("RAILWAY_PUBLIC_DOMAIN"):
+            raw = f"https://{domain}"
         # The localhost default would refuse every real writer's token.
-        if get_clerk_secret_key().startswith("sk_live_"):
+        elif get_clerk_secret_key().startswith("sk_live_"):
             raise RuntimeError("CLERK_AUTHORIZED_PARTIES must be set with a production Clerk key")
-        raw = _DEFAULT_AUTHORIZED_PARTIES
+        else:
+            raw = _DEFAULT_AUTHORIZED_PARTIES
     return [origin.strip() for origin in raw.split(",") if origin.strip()]
 
 
@@ -87,3 +92,15 @@ def get_stripe_secret_key() -> str | None:
 
 def get_stripe_webhook_secret() -> str | None:
     return os.getenv("STRIPE_WEBHOOK_SECRET") or None
+
+
+def validate_settings() -> None:
+    """Fail the deploy at startup rather than at the first request."""
+    if not os.getenv("ANTHROPIC_API_KEY"):
+        raise RuntimeError("ANTHROPIC_API_KEY environment variable is not set")
+    get_clerk_secret_key()
+    get_clerk_authorized_parties()
+    try:
+        get_monthly_budget_micro_usd()
+    except ArithmeticError as e:  # decimal.InvalidOperation
+        raise RuntimeError("MONTHLY_BUDGET_USD must be a number, e.g. 5.00") from e

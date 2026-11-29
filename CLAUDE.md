@@ -58,5 +58,7 @@ The rest are yours to keep.
 A change is done when `make check` passes on your last commit.
 Paste the real `make check` output into your report or the PR's `## Verification` section, not a summary of it.
 Follow the `verify` skill.
+A PR title must be a conventional commit subject (`feat: ...`, `fix(scope): ...`, `chore(deps): ...`).
+PRs are squash-merged, so the title becomes the commit on main, and the `PR title` CI check rejects anything else.
 Before you open a PR, run the `maya-reviewer` agent on your diff and fix what it finds.
 A Stop hook runs `make check` when you stop, and sends you back once with the output if it fails.
