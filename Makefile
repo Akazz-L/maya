@@ -3,7 +3,7 @@
 .PHONY: help install dev backend frontend test check migrate seed
 
 help: ## Show available targets
-	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) \
+	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(MAKEFILE_LIST) \
 		| awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
 
 install: ## Install all dependencies (Python + frontend)
@@ -45,3 +45,7 @@ migrate: ## Run database migrations (alembic upgrade head)
 
 seed: migrate ## Create the demo account and its sample novel (safe to re-run)
 	uv run python scripts/seed_demo.py
+
+.PHONY: e2e
+e2e: ## Run the Playwright suite against the running app (no secrets needed)
+	cd frontend && npx playwright install chromium && npm run e2e

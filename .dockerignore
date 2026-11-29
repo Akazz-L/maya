@@ -18,6 +18,9 @@ frontend/dist/
 .claude/
 .superpowers/
 tests/
+frontend/e2e/
+frontend/test-results/
+frontend/playwright-report/
 docs/
 chapters/
 summaries/
