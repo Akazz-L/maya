@@ -27,12 +27,19 @@ Run every command from the repo root.
 - `tests/conftest.py` replaces only Clerk's token check. A test signs in as anyone with `Authorization: Bearer user_whoever`.
 - `docs/diagrams/README.md` lists the architecture diagrams and says which one to update when you change a file.
 
+## Branches and deploys
+
+`develop` is the default branch, and every PR targets it.
+`main` is the Railway staging branch, and a push to it deploys.
+Nobody merges into `main` by hand.
+The `Promote develop to main` workflow fast-forwards `main` to `develop` once the checks on `develop` are green.
+
 ## Hard rules
 
 `.claude/settings.json` blocks the file and command rules below that a permission rule can express.
 The rest are yours to keep.
 
-- Never edit a migration that is on `origin/main`. Add a new one, numbered after the head of `origin/main`, with the `new-migration` skill.
+- Never edit a migration that is on `origin/develop`. Add a new one, numbered after the head of `origin/develop`, with the `new-migration` skill.
 - Never read or edit `.env*`, `*.db`, or `*.db.bak*`. The deny rule covers `.env.example` too, so name a new variable in your report and let a person add it there.
 - Never hand-edit `uv.lock` or `frontend/package-lock.json`. Change dependencies with `uv add` and `uv remove`, or with `npm install` and `npm uninstall` in `frontend/`.
 - Every new route authenticates through `get_current_user`.
