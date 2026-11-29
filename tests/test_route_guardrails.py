@@ -12,9 +12,8 @@ from dataclasses import dataclass
 
 import pytest
 import pytest_asyncio
-from fastapi.routing import APIRoute
+from fastapi.routing import RouteContext, iter_route_contexts
 from sqlalchemy import func, select
-from starlette.routing import Route
 
 from backend import chat_storage
 from backend.db_models import UsageEvent, User
@@ -69,15 +68,16 @@ BODY = "Elena reached the gates."
 def _app_routes() -> dict:
     from backend.main import app
 
+    # app.routes holds included routers unexpanded; this walks into them.
+    # Mounts (the static files) have no methods, so they drop out.
     return {
         (method, route.path): route
-        for route in app.routes
-        if isinstance(route, Route | APIRoute)  # Mount is the static files
+        for route in iter_route_contexts(app.routes)
         for method in (route.methods or set()) - {"HEAD"}
     }
 
 
-def _dependencies(route: APIRoute) -> set:
+def _dependencies(route: RouteContext) -> set:
     calls, stack = set(), [route.dependant]
     while stack:
         dependant = stack.pop()
