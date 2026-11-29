@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "deny": [
+      "Read(/**/.env*)",
+      "Edit(/**/.env*)",
+      "Read(/**/*.db)",
+      "Edit(/**/*.db)",
+      "Read(/**/*.db.bak*)",
+      "Edit(/**/*.db.bak*)",
+      "Edit(/uv.lock)",
+      "Edit(/frontend/package-lock.json)",
+      "Edit(/alembic/versions/0001_initial.py)",
+      "Edit(/alembic/versions/0002_documents.py)",
+      "Edit(/alembic/versions/0003_usage_and_model_choice.py)",
+      "Edit(/alembic/versions/0004_chat_messages.py)",
+      "Edit(/alembic/versions/0005_inline_review.py)",
+      "Edit(/alembic/versions/0006_summary_edited.py)",
+      "Edit(/alembic/versions/0007_story_digest.py)",
+      "Edit(/alembic/versions/0008_clerk_auth.py)",
+      "Bash(git push --force*)",
+      "Bash(git push -f*)",
+      "Bash(git reset --hard*)",
+      "Bash(alembic downgrade*)",
+      "Bash(uv run alembic downgrade*)",
+      "Bash(rm -rf*)"
+    ]
+  },
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/check-on-stop.sh",
+            "timeout": 600,
+            "statusMessage": "Running make check"
+          }
+        ]
+      }
+    ]
+  }
+}
