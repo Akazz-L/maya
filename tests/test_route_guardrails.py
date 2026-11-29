@@ -14,7 +14,7 @@ import pytest
 import pytest_asyncio
 from fastapi.routing import APIRoute
 from sqlalchemy import func, select
-from starlette.routing import Mount
+from starlette.routing import Route
 
 from backend import chat_storage
 from backend.db_models import UsageEvent, User
@@ -72,8 +72,8 @@ def _app_routes() -> dict:
     return {
         (method, route.path): route
         for route in app.routes
-        if not isinstance(route, Mount)  # static files
-        for method in route.methods - {"HEAD"}
+        if isinstance(route, Route | APIRoute)  # Mount is the static files
+        for method in (route.methods or set()) - {"HEAD"}
     }
 
 

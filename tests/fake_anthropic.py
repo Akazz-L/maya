@@ -42,7 +42,7 @@ class Reply:
     fail_after: int | None = None
 
     def message(self, model: str) -> dict:
-        content = [{"type": "text", "text": "".join(self.text)}] if self.text else []
+        content: list[dict] = [{"type": "text", "text": "".join(self.text)}] if self.text else []
         if self.tool:
             name, tool_input = self.tool
             content.append(
