@@ -146,8 +146,9 @@ async def chat_stream(
             )
         except Exception as e:  # noqa: BLE001 - the stream has started, so any failure goes out as an error event
             # Whatever the calls billed before failing is written before the error goes out.
-            with flush_scope():
-                await meter.flush()
+            if not isinstance(e, TimeoutError):  # a timed-out commit may have landed
+                with flush_scope():
+                    await meter.flush()
             yield sse({"type": "error", "detail": str(e)})
         except BaseException:
             # The client went away: the stream was cancelled, or closed at a yield.

@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
 
+import anyio
 from fastapi import Depends, HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -204,11 +205,18 @@ class Meter:
 
         The collected usage is kept until the commit succeeds. A failed commit
         rolls the session back, so a later flush writes the same rows again
-        rather than finding them gone: every one of them was a billed call.
+        rather than finding them gone: every one of them was a billed call. A
+        commit cancelled midway may have landed, so its usage is dropped
+        rather than risk writing it twice.
         """
         self._db.add_all(self._rows())
         try:
             await self._db.commit()
+        except anyio.get_cancelled_exc_class():
+            # Cut off mid-commit, by a deadline: the rows may have landed, and
+            # writing them again would charge the writer twice.
+            self._events.clear()
+            raise
         except BaseException:
             await self._db.rollback()
             raise

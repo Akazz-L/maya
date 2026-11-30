@@ -1,6 +1,7 @@
 """Server-sent event framing shared by the streaming routes."""
 
 import json
+import logging
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import AbstractContextManager
 
@@ -10,6 +11,8 @@ from starlette.types import Receive, Scope, Send
 
 #: `X-Accel-Buffering: no` tells a reverse proxy not to buffer the response,
 #: which would otherwise hold the tokens back and deliver them in one lump.
+_logger = logging.getLogger(__name__)
+
 SSE_HEADERS = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
 
 #: Longest a stream's cleanup (closing its model call, writing its usage) may
@@ -58,8 +61,12 @@ class EventStream(StreamingResponse):
         try:
             await super().__call__(scope, receive, send)
         finally:
-            with cleanup_scope():
+            with cleanup_scope() as cleanup:
                 try:
                     await self._generator.aclose()
                 finally:
                     await self._on_close()
+            if cleanup.cancelled_caught:
+                _logger.error(
+                    "A stream's cleanup ran past %ss; its usage may be unwritten.", CLEANUP_SECONDS
+                )

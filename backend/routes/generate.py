@@ -186,8 +186,9 @@ async def rewrite_stream(
         except Exception as e:  # noqa: BLE001 - the stream has started, so any failure goes out as an error event
             # A truncated rewrite is still a billed call, so the usage the
             # stream reported before raising is written before the error goes out.
-            with flush_scope():
-                await meter.flush()
+            if not isinstance(e, TimeoutError):  # a timed-out commit may have landed
+                with flush_scope():
+                    await meter.flush()
             yield sse({"type": "error", "detail": str(e)})
         except BaseException:
             # The client went away: the stream was cancelled, or closed at a yield.

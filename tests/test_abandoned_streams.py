@@ -25,7 +25,7 @@ from backend.main import app
 from tests.conftest import TEST_CLERK_USER_ID
 from tests.fake_anthropic import Reply
 
-# Two tests cancel a query mid-flight on purpose, which strands its aiosqlite
+# Some tests cancel a query mid-flight on purpose, which strands its aiosqlite
 # connection until the collector reclaims it, sometimes one test later.
 pytestmark = pytest.mark.filterwarnings(
     "ignore:The garbage collector is trying to clean up non-checked-in connection"
@@ -313,6 +313,30 @@ async def test_a_usage_commit_that_never_returns_cannot_pin_the_stream(
     released.set()  # a shielded write ignores cancellation, so let it finish to end the test
     await task
     assert done, "the stream was still writing its usage after 2 seconds"
+
+
+async def test_a_usage_commit_that_lands_but_never_returns_is_written_once(
+    chapter_url, fake_anthropic, monkeypatch
+):
+    """The commit reaches the database and then hangs past the deadline. It may
+    have landed, so neither the retry nor the cleanup may write the rows again."""
+    url, sessions = chapter_url
+    fake_anthropic.reply(Reply(text=["Once ", "upon"], input_tokens=900))
+    monkeypatch.setattr("backend.routes.sse.CLEANUP_SECONDS", 0.05)
+    commit = AsyncSession.commit
+
+    async def lands_then_hangs(session):
+        writes_usage = any(isinstance(o, UsageEvent) for o in session.new)
+        await commit(session)
+        if writes_usage:
+            await asyncio.Event().wait()
+
+    monkeypatch.setattr(AsyncSession, "commit", lands_then_hangs)
+    with contextlib.suppress(TimeoutError):  # the bounded write giving up
+        await _request(f"{url}/rewrite/stream", REWRITE[1], hang_up_when=asyncio.Event().wait)
+    monkeypatch.undo()
+
+    assert [(r.operation, r.input_tokens) for r in await _ledger(sessions)] == [("rewrite", 900)]
 
 
 def test_the_output_estimate_errs_high_for_every_script():
