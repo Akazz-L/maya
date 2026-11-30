@@ -1,3 +1,4 @@
+import logging
 import os
 
 import sentry_sdk
@@ -31,8 +32,9 @@ def init_sentry() -> None:
             "stack_frame_variables": False,
             "database_query_data": False,
         },
-        # Sends `logging` records at INFO and above as Sentry Logs. SDK 3 does not add it by default.
-        integrations=[LoggingIntegration()],
+        # Sends `logging` records at INFO and above as Sentry Logs, and ERROR records as issues too,
+        # so a failure a route catches and logs is still reported. SDK 3 does not add it by default.
+        integrations=[LoggingIntegration(event_level=logging.ERROR)],
     )
     # Request spans already record every request.
     ignore_logger("uvicorn.access")

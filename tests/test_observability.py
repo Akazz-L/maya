@@ -35,7 +35,7 @@ CHILD = textwrap.dedent(
     from backend import auth
     from backend.db_models import Base
     from backend.main import app  # init_sentry() runs here, as in a deploy
-    from backend.routes import documents
+    from backend.routes import chat, documents, generate
     from tests.fake_anthropic import Reply, install
 
     manuscript, rewrite = os.environ["MANUSCRIPT"], os.environ["REWRITE"]
@@ -56,6 +56,11 @@ CHILD = textwrap.dedent(
 
     def disk_full(*args, **kwargs):
         raise RuntimeError("disk full")
+
+
+    async def broken_stream(*args, **kwargs):
+        raise RuntimeError("stream broke")
+        yield  # an async generator, like the agents' streams
 
 
     auth.verify_session = verify_session
@@ -80,6 +85,13 @@ CHILD = textwrap.dedent(
                 f"{url}/{chapter}/rewrite/stream",
                 json={"instruction": "Tighten it.", "selection": manuscript},
             )
+            # Both routes catch a failed stream and send it to the client as an SSE error.
+            generate.rewriter_token_stream = chat.chat_event_stream = broken_stream
+            await c.post(
+                f"{url}/{chapter}/rewrite/stream",
+                json={"instruction": "Tighten it.", "selection": manuscript},
+            )
+            await c.post(f"{url}/{chapter}/chat/stream", json={"content": "Thoughts?"})
             documents.update_document = disk_full
             await c.patch(f"{url}/{chapter}", json={"body": manuscript})
         sentry_sdk.flush()
@@ -137,12 +149,29 @@ def _span_attributes(sent: list[str]) -> list[dict]:
     ]
 
 
+def _errors(sent: list[str], message: str) -> list[dict]:
+    return [e for e in _items(sent, "event") if e["exception"]["values"][-1]["value"] == message]
+
+
 def test_a_crash_is_reported_with_its_route_environment_and_commit(sent):
-    [crash] = [
-        e for e in _items(sent, "event") if e["exception"]["values"][-1]["value"] == "disk full"
-    ]
+    [crash] = _errors(sent, "disk full")
     assert crash["transaction"] == "/projects/{project_id}/documents/{document_id}"
     assert (crash["environment"], crash["release"]) == ("staging", "0123abc")
+
+
+def test_a_failed_generation_stream_is_reported_and_logged(sent):
+    # The writer only sees an SSE error event, so this is the only record of it.
+    assert sorted(e["transaction"] for e in _errors(sent, "stream broke")) == [
+        "/projects/{project_id}/documents/{document_id}/chat/stream",
+        "/projects/{project_id}/documents/{document_id}/rewrite/stream",
+    ]
+    error_logs = {
+        log["body"]
+        for batch in _items(sent, "log")
+        for log in batch["items"]
+        if log["level"] == "error"
+    }
+    assert error_logs == {"Chat stream failed", "Rewrite stream failed"}
 
 
 def test_sentry_sees_each_generation_but_never_the_manuscript(sent):
