@@ -63,3 +63,14 @@ async def test_project_not_accessible_by_other_user(api_client):
     api_client.headers["Authorization"] = "Bearer user_other"
     assert (await api_client.get(f"/projects/{project_id}")).status_code == 404
     assert (await api_client.get(f"/projects/{project_id}/documents")).status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_health_reports_the_deployed_version_and_commit(api_client, monkeypatch):
+    import tomllib
+    from pathlib import Path
+
+    monkeypatch.setenv("RAILWAY_GIT_COMMIT_SHA", "abc1234")
+    resp = await api_client.get("/health")
+    expected = tomllib.loads(Path("pyproject.toml").read_text())["project"]["version"]
+    assert resp.json() == {"status": "ok", "version": expected, "commit": "abc1234"}

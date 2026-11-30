@@ -3,6 +3,31 @@
 Notes to follow when Maya is first deployed.
 The README mentions Railway as a possible host; the platform-specific steps below are the standard setup and have not been checked against a real deploy.
 
+## Releases and versions
+
+Maya follows semantic versioning and stays on `0.x` while it is in beta.
+The `Release` workflow keeps one standing PR open against `develop`, titled `chore(develop): release X.Y.Z`.
+It bumps the version in `pyproject.toml`, refreshes `uv.lock`, and writes `CHANGELOG.md` from the PR titles merged since the last release.
+Merging that PR tags `vX.Y.Z` and publishes a GitHub release with the same notes.
+
+| PR title | Version bump |
+|---|---|
+| `fix:`, `perf:` | patch |
+| `feat:` | minor |
+| `feat!:` or a `BREAKING CHANGE:` footer | minor, because the major stays at 0 |
+| `docs:`, `chore:`, `ci:`, `test:`, `refactor:`, `style:`, `build:` | none, and hidden from the changelog |
+
+To leave beta, merge a commit with a `Release-As: 1.0.0` footer.
+Never edit `CHANGELOG.md`, the manifest, or the version by hand.
+
+To see what is deployed, call `GET /health`.
+It returns the `version` and the Railway `commit` of the running build.
+Match the version to a tag, and the commit to `git log`.
+
+Set the repository secret `RELEASE_PLEASE_TOKEN` to a fine-grained token with contents and pull-requests write.
+Without it the workflow falls back to `GITHUB_TOKEN`, and the release PR does not run its required checks.
+The repository setting "Allow GitHub Actions to create and approve pull requests" must also be on.
+
 ## Where configuration lives
 
 The app reads all its settings from environment variables, so the same code runs everywhere and only the environment differs.

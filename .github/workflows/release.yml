@@ -1,0 +1,59 @@
+name: Release
+
+# Every push to develop updates one standing "release" PR. It bumps the version
+# in pyproject.toml, refreshes uv.lock, and writes CHANGELOG.md from the
+# conventional-commit subjects (PR titles) since the last release. Merging that
+# PR tags vX.Y.Z and publishes a GitHub release. The Promote workflow then
+# ships the tagged commit to staging like any other develop commit.
+on:
+  push:
+    branches: [develop]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    env:
+      # A PR or push made with the default GITHUB_TOKEN does not trigger other
+      # workflows, so the release PR would never get its required checks. Set
+      # RELEASE_PLEASE_TOKEN (a fine-grained PAT or GitHub App token with
+      # contents and pull-requests write) to fix that.
+      TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: googleapis/release-please-action@v4
+        id: rp
+        with:
+          token: ${{ env.TOKEN }}
+          target-branch: develop
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+      # pyproject.toml's version also lives in uv.lock, and `uv sync --locked`
+      # in CI and `--frozen` in the Dockerfile need the two to agree. The
+      # release-please action cannot edit uv.lock, so regenerate it here.
+      - uses: actions/checkout@v7.0.1
+        if: ${{ steps.rp.outputs.prs_created == 'true' }}
+        with:
+          ref: ${{ fromJSON(steps.rp.outputs.pr).headBranchName }}
+          token: ${{ env.TOKEN }}
+
+      - uses: astral-sh/setup-uv@v10.4.0
+        if: ${{ steps.rp.outputs.prs_created == 'true' }}
+
+      - name: Refresh uv.lock for the new version
+        if: ${{ steps.rp.outputs.prs_created == 'true' }}
+        run: |
+          uv lock
+          if ! git diff --quiet uv.lock; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "chore: refresh uv.lock for the release" uv.lock
+            git push
+          fi

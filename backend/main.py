@@ -1,4 +1,6 @@
 import logging
+import os
+import tomllib
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
@@ -32,6 +34,12 @@ _logger = logging.getLogger(__name__)
 _FRONTEND_DIR = Path(__file__).parent.parent / "frontend"
 _DIST_DIR = _FRONTEND_DIR / "dist"
 _INDEX_HTML = _DIST_DIR / "index.html"
+
+# The release workflow bumps this file, so it is the one source of the version.
+# The project is not installed as a package, so importlib.metadata cannot see it.
+_VERSION = tomllib.loads((Path(__file__).parent.parent / "pyproject.toml").read_text())["project"][
+    "version"
+]
 
 
 @asynccontextmanager
@@ -230,7 +238,8 @@ def _serve_spa() -> FileResponse:
 
 @app.get("/health")
 def health():
-    return {"status": "ok"}
+    # RAILWAY_GIT_COMMIT_SHA ties the running build to an exact commit.
+    return {"status": "ok", "version": _VERSION, "commit": os.getenv("RAILWAY_GIT_COMMIT_SHA")}
 
 
 @app.get("/")
