@@ -1,3 +1,4 @@
+import logging
 import os
 from decimal import Decimal
 
@@ -16,6 +17,15 @@ def get_monthly_budget_micro_usd() -> int:
     """
     dollars = Decimal(os.getenv("MONTHLY_BUDGET_USD", _DEFAULT_MONTHLY_BUDGET_USD))
     return int(dollars * 1_000_000)
+
+
+def is_ai_budget_disabled() -> bool:
+    """Testing deployments: no plan or override budget blocks a generation.
+
+    Spend is still recorded, so the meter keeps counting. Off unless explicitly
+    set, so a missing variable can never remove the limits in production.
+    """
+    return os.getenv("DISABLE_AI_BUDGET", "").strip().lower() in ("1", "true", "yes")
 
 
 def get_database_url() -> str:
@@ -100,6 +110,10 @@ def validate_settings() -> None:
         raise RuntimeError("ANTHROPIC_API_KEY environment variable is not set")
     get_clerk_secret_key()
     get_clerk_authorized_parties()
+    if is_ai_budget_disabled():
+        logging.getLogger(__name__).warning(
+            "DISABLE_AI_BUDGET is set: no AI budget is enforced. Never use this in production."
+        )
     try:
         get_monthly_budget_micro_usd()
     except ArithmeticError as e:  # decimal.InvalidOperation

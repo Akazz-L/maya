@@ -22,6 +22,7 @@ from backend.db import get_db
 from backend.db_models import Subscription, UsageEvent, User
 from backend.llm import Usage, cost_usd
 from backend.plans import Plan, free_plan, paid_plans, plan_for_price
+from backend.settings import is_ai_budget_disabled
 
 _MICRO = Decimal(1_000_000)
 
@@ -154,7 +155,7 @@ async def snapshot(
         spent_usd=Decimal(spent) / _MICRO,
         budget_usd=Decimal(budget) / _MICRO,
         percent=percent,
-        blocked=spent >= budget,
+        blocked=spent >= budget and not is_ai_budget_disabled(),
         period_end=current.period_end,
     )
 

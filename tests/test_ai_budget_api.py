@@ -332,6 +332,34 @@ async def test_a_blocked_stream_fails_as_a_status_not_an_error_frame(chapter, db
 
 
 @pytest.mark.asyncio
+async def test_disabling_the_budget_lets_an_overspent_writer_generate(
+    chapter, sample_scene_plan, db, user, monkeypatch
+):
+    client, project_id, doc_id = chapter
+    await _spend(db, user, 50.00)
+    monkeypatch.setenv("DISABLE_AI_BUDGET", "true")
+
+    with patch(
+        "backend.routes.generate.planner_node",
+        new=AsyncMock(return_value={"scene_plan": sample_scene_plan, "usage": Usage()}),
+    ):
+        resp = await client.post(f"/projects/{project_id}/documents/{doc_id}/plan")
+    assert resp.status_code == 200
+    assert (await client.get("/me")).json()["usage"]["blocked"] is False
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("value", ["", "0", "false", "no"])
+async def test_only_an_explicit_true_disables_the_budget(chapter, db, user, monkeypatch, value):
+    client, project_id, doc_id = chapter
+    await _spend(db, user, 5.00)
+    monkeypatch.setenv("DISABLE_AI_BUDGET", value)
+
+    resp = await client.post(f"/projects/{project_id}/documents/{doc_id}/plan")
+    assert resp.status_code == 402
+
+
+@pytest.mark.asyncio
 async def test_generation_still_runs_just_under_the_budget(chapter, sample_scene_plan, db, user):
     client, project_id, doc_id = chapter
     await _spend(db, user, 4.99)

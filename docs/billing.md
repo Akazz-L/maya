@@ -163,6 +163,7 @@ One row per Stripe subscription, not per writer, so an ended subscription and it
 | `STRIPE_PRICE_STARTER`, `STRIPE_PRICE_PRO`, `STRIPE_PRICE_STUDIO` | Each plan's monthly price id (`price_…`). A plan without one is not offered. |
 | `PLAN_STARTER_BUDGET_USD`, `PLAN_PRO_BUDGET_USD`, `PLAN_STUDIO_BUDGET_USD` | Each plan's AI budget. Default: half the price. |
 | `MONTHLY_BUDGET_USD` | The Free plan's budget. Default `5.00`. |
+| `DISABLE_AI_BUDGET` | `true` removes every budget limit, for testing deployments. Spend is still recorded, so the meter can read over 100% without blocking. Startup logs a warning while it is on. Unset by default; never set it in production. |
 | `APP_URL` | Where Stripe sends the writer back. Default `http://localhost:5173`. |
 
 ## Setting up Stripe
