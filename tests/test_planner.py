@@ -5,6 +5,7 @@ import pytest
 from backend.agents.planner import planner_node
 from backend.llm import spec_for
 from tests.conftest import MODEL_KEY, stub_usage
+from tests.fake_anthropic import Reply
 
 
 def _mock_tool_response(input_data: dict) -> MagicMock:
@@ -132,3 +133,14 @@ async def test_planner_reports_what_the_call_cost(base_state):
         result = await planner_node(base_state, MODEL_KEY)
     assert result["usage"].input_tokens == 120
     assert result["usage"].output_tokens == 340
+
+
+async def test_a_plan_without_a_tool_call_fails_without_quoting_the_model(
+    base_state, fake_anthropic
+):
+    # The message reaches the logs and Sentry, where a writer's story must not.
+    fake_anthropic.reply(Reply(text=["Elena turns back before the gate."]))
+    with pytest.raises(RuntimeError) as raised:
+        await planner_node(base_state, MODEL_KEY)
+    assert "Elena turns back" not in str(raised.value)
+    assert "end_turn" in str(raised.value)
