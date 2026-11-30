@@ -386,3 +386,63 @@ async def test_a_per_user_override_lifts_the_cap(chapter, sample_scene_plan, db,
         resp = await client.post(f"/projects/{project_id}/documents/{doc_id}/plan")
     assert resp.status_code == 200
     assert (await client.get("/me")).json()["usage"]["budget_usd"] == 20.0
+
+
+# ---------------------------------------------------------------------------
+# Requests fired at once
+# ---------------------------------------------------------------------------
+
+
+@pytest_asyncio.fixture
+async def parallel_client(tmp_path, fake_clerk, fake_anthropic):
+    """A client whose every request opens its own session on a file database,
+    as in production, so requests can truly run side by side."""
+    from httpx import ASGITransport, AsyncClient
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+    from backend.db import get_db
+    from backend.db_models import Base
+    from backend.main import app
+
+    engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'parallel.db'}")
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+
+    async def per_request():
+        async with sessions() as session:
+            yield session
+
+    app.dependency_overrides[get_db] = per_request
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        client.headers["Authorization"] = f"Bearer {TEST_CLERK_USER_ID}"
+        project_id = (await client.post("/projects", json={"name": "N"})).json()["project_id"]
+        doc_id = (await client.post(f"/projects/{project_id}/documents", json={})).json()["id"]
+        yield client, f"/projects/{project_id}/documents/{doc_id}"
+    app.dependency_overrides.clear()
+    await engine.dispose()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "path,body",
+    [
+        ("plan", None),
+        ("chat/stream", {"content": "Draft it."}),
+        ("rewrite/stream", {"instruction": "tighten", "selection": "Some prose."}),
+    ],
+)
+async def test_requests_fired_at_once_cannot_spend_past_the_budget(
+    parallel_client, monkeypatch, path, body
+):
+    """Less than one call's cost: the first request may run, and every request
+    started alongside it must see what it spent, streams included."""
+    import asyncio
+
+    client, chapter_url = parallel_client
+    monkeypatch.setenv("MONTHLY_BUDGET_USD", "0.0001")
+
+    responses = await asyncio.gather(
+        *(client.post(f"{chapter_url}/{path}", json=body) for _ in range(6))
+    )
+    assert sorted(r.status_code for r in responses) == [200, 402, 402, 402, 402, 402]

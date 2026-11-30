@@ -72,7 +72,7 @@ export const createDocument = (projectId: string, title?: string, kind: Document
   });
 
 export type DocumentPatch = Partial<
-  Pick<DocumentDetail, 'title' | 'body' | 'brief' | 'plan' | 'kind' | 'summary' | 'digest'>
+  Pick<DocumentDetail, 'title' | 'body' | 'brief' | 'plan' | 'summary' | 'digest'>
 >;
 
 export const updateDocument = (projectId: string, documentId: string, patch: DocumentPatch) =>

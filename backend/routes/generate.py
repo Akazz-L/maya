@@ -1,9 +1,10 @@
 import uuid
 from functools import partial
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.agents.planner import planner_node
@@ -27,10 +28,20 @@ router = APIRouter(prefix="/projects/{project_id}/documents/{document_id}", tags
 
 
 class RewriteBody(BaseModel):
-    instruction: str = Field(min_length=1, max_length=2000)
+    instruction: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)
+    ]
+    #: Not stripped: its edge whitespace is spliced back as the writer left it.
     selection: str = Field(min_length=1, max_length=20000)
     before: str = Field(default="", max_length=4000)
     after: str = Field(default="", max_length=4000)
+
+    @field_validator("selection")
+    @classmethod
+    def _selection_has_text(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Select some prose to rewrite.")
+        return value
 
 
 @router.post("/plan")
@@ -72,7 +83,7 @@ async def generate_summary(
     therefore overwrites an edited summary, which the UI confirms first.
     """
     document = await require_chapter(db, project.id, document_id)
-    if not document.body:
+    if not document.body.strip():
         raise HTTPException(status_code=400, detail="An empty chapter has nothing to summarize")
 
     meter = Meter(db, user, user.model_key)
