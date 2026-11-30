@@ -20,6 +20,7 @@ from backend.billing import BillingDisabled
 from backend.db import get_db, init_db
 from backend.db_models import Document, Project, User
 from backend.llm import MODELS
+from backend.observability import init_sentry
 from backend.routes import billing as billing_routes
 from backend.routes import chat as chat_routes
 from backend.routes import documents as documents_routes
@@ -30,6 +31,7 @@ from backend.usage import entitlement
 from backend.usage import snapshot as usage_snapshot
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
+init_sentry()
 _logger = logging.getLogger(__name__)
 
 _FRONTEND_DIR = Path(__file__).parent.parent / "frontend"
