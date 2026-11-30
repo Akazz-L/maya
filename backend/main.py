@@ -4,11 +4,12 @@ import tomllib
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
+from typing import Annotated
 
 from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, StringConstraints
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -171,7 +172,7 @@ def list_agents(current_user: User = Depends(get_current_user)):
 
 
 class ProjectCreateRequest(BaseModel):
-    name: str
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)]
 
 
 @app.post("/projects", status_code=status.HTTP_201_CREATED)
@@ -227,7 +228,15 @@ app.include_router(billing_routes.router)
 # ---------------------------------------------------------------------------
 
 
-def _serve_spa() -> FileResponse:
+def _serve_spa(full_path: str = "") -> FileResponse:
+    # Files Vite copies from frontend/public (logo, favicon) land at the dist
+    # root, outside /assets, so serve them before falling back to the SPA.
+    try:
+        candidate = (_DIST_DIR / full_path).resolve()
+        if full_path and candidate.is_file() and candidate.is_relative_to(_DIST_DIR.resolve()):
+            return FileResponse(candidate)
+    except ValueError:  # NUL byte in the path
+        pass
     if not _INDEX_HTML.exists():
         raise HTTPException(
             status_code=503,
@@ -252,4 +261,4 @@ def root():
 # no API route or static mount matched; unknown API paths still 404 normally.
 @app.get("/{full_path:path}")
 def spa_fallback(full_path: str):
-    return _serve_spa()
+    return _serve_spa(full_path)

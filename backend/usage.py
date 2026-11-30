@@ -6,7 +6,9 @@ resets on the day the writer is charged. Either way the writer has a reset
 date to read, which a rolling window would not give them.
 """
 
+import asyncio
 import uuid
+import weakref
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -246,30 +248,45 @@ class Meter:
         return await snapshot(self._db, self._user)
 
 
+#: One lock per writer with an AI request in flight. Weak values, so a lock
+#: lives only as long as a request holds or awaits it.
+# shortcut: per process, so N uvicorn workers allow N calls at once; move the
+# lock to the database (a row lock on users) before running more than one worker.
+_ai_locks: weakref.WeakValueDictionary[uuid.UUID, asyncio.Lock] = weakref.WeakValueDictionary()
+
+
 async def require_ai_budget(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
-) -> User:
+) -> AsyncIterator[User]:
     """Refuse to start any generation once the period's budget is spent.
 
-    Pre-flight only: a call already under way always runs to completion, so a
-    writer never loses a draft mid-stream. The check reads the ledger without
-    reserving anything, and a call's cost lands only when it finishes, so every
-    request that starts under the cap is allowed through. The overshoot is
-    therefore bounded by the requests a writer has in flight at once (one call
-    each, plus the summaries it refreshes), not by a single call.
-    Because this runs before the StreamingResponse is constructed, a blocked
-    stream fails as a plain 402 body rather than an error frame inside an
-    otherwise-successful SSE response.
+    A call already under way always runs to completion, so a writer never loses
+    a draft mid-stream. A call's cost lands only when it finishes, so a writer's
+    AI requests run one at a time: the lock is held until the response, stream
+    included, has been sent, and the next request checks the ledger only after
+    the one before it has written its cost. Requests fired at once therefore
+    overshoot by one request (one call plus the summaries it refreshes), not
+    one per request. A stream the client abandons is metered too, from what its
+    call had used when it was cut off (backend/routes/sse.py).
+    Because the check runs before the StreamingResponse is constructed, a
+    blocked stream fails as a plain 402 body rather than an error frame inside
+    an otherwise-successful SSE response.
     """
-    current = await snapshot(db, current_user)
-    if current.blocked:
-        detail = (
-            f"AI budget for this period is used up "
-            f"({format_usd(current.spent_usd)} of {format_usd(current.budget_usd)}). "
-            f"It resets on {current.period_end:%b %-d}."
-        )
-        if any(p.budget_micro_usd > current.budget_usd * _MICRO for p in paid_plans()):
-            detail += " Upgrade your plan to keep going now."
-        raise HTTPException(status_code=402, detail=detail)
-    return current_user
+    # End the transaction the auth lookup opened, before queueing: a waiting
+    # request then holds no pooled connection, and the read inside the lock
+    # sees the ledger as the previous request left it.
+    await db.commit()
+    lock = _ai_locks.setdefault(current_user.id, asyncio.Lock())
+    async with lock:
+        current = await snapshot(db, current_user)
+        if current.blocked:
+            detail = (
+                f"AI budget for this period is used up "
+                f"({format_usd(current.spent_usd)} of {format_usd(current.budget_usd)}). "
+                f"It resets on {current.period_end:%b %-d}."
+            )
+            if any(p.budget_micro_usd > current.budget_usd * _MICRO for p in paid_plans()):
+                detail += " Upgrade your plan to keep going now."
+            raise HTTPException(status_code=402, detail=detail)
+        yield current_user

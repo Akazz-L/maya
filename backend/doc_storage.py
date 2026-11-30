@@ -82,7 +82,7 @@ def summary_status(document: Document) -> str:
     refresh), edited (the writer's own, describing this body), edited_stale
     (the writer's own, and the body has changed since).
     """
-    if not document.body:
+    if not document.body.strip():
         return "empty"
     if document.summary is None:
         return "missing"
@@ -133,8 +133,6 @@ async def create_document(
 
 
 async def update_document(db: AsyncSession, document: Document, **fields) -> Document:
-    if fields.get("kind") is not None and fields["kind"] not in VALID_KINDS:
-        raise HTTPException(status_code=400, detail=f"Invalid kind: {fields['kind']}")
     # `plan: None` is meaningful — it is how the UI drops a plan — so only skip
     # keys the caller did not send at all.
     summary = fields.pop("summary", _UNSET)
