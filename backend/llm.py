@@ -6,7 +6,9 @@ one-line edit here rather than a data migration over every row that recorded
 which model it used.
 """
 
-from dataclasses import dataclass
+import json
+import math
+from dataclasses import dataclass, replace
 from decimal import Decimal
 
 # Cache reads bill at a tenth of the input rate; cache writes at 1.25x. The chat
@@ -95,6 +97,28 @@ def usage_from(message) -> Usage:
         cache_read_input_tokens=getattr(raw, "cache_read_input_tokens", 0) or 0,
         cache_creation_input_tokens=getattr(raw, "cache_creation_input_tokens", 0) or 0,
     )
+
+
+def usage_so_far(stream) -> Usage | None:
+    """What a stream stopped before its final message has used so far, or None
+    if no message has started.
+
+    Input and cache tokens are exact: `message_start` carries them. Output is
+    reported only at the end, so it is estimated from what was written, at three
+    characters a token. That counts high for prose, so a reply abandoned on
+    purpose never comes out cheaper than one read to the end.
+    """
+    snapshot = stream._current_snapshot_or_none()
+    if snapshot is None:
+        return None
+    written = sum(
+        len(json.dumps(block.input))
+        if block.type == "tool_use"
+        else len(getattr(block, "text", None) or getattr(block, "thinking", None) or "")
+        for block in snapshot.content
+    )
+    usage = usage_from(snapshot)
+    return replace(usage, output_tokens=max(usage.output_tokens, math.ceil(written / 3)))
 
 
 def cost_usd(model_key: str, usage: Usage) -> Decimal:

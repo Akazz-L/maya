@@ -1,6 +1,7 @@
 import uuid
 from functools import partial
 
+import anyio
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
@@ -159,10 +160,9 @@ async def rewrite_stream(
 
     async def gen():
         buf = []
+        events = rewriter_token_stream(state, user.model_key, partial(meter.add, "rewrite"))
         try:
-            async for text in rewriter_token_stream(
-                state, user.model_key, partial(meter.add, "rewrite")
-            ):
+            async for text in events:
                 buf.append(text)
                 yield sse({"type": "delta", "text": text})
             await meter.flush()
@@ -178,5 +178,13 @@ async def rewrite_stream(
             # stream reported before raising is written before the error goes out.
             await meter.flush()
             yield sse({"type": "error", "detail": str(e)})
+        except BaseException:
+            # The client went away: the stream was cancelled, or closed at a yield.
+            # Close the agent so it reports what its call has used, then write it.
+            # Shielded, because every await in a cancelled scope is cancelled again.
+            with anyio.CancelScope(shield=True):
+                await events.aclose()
+                await meter.flush()
+            raise
 
     return StreamingResponse(gen(), media_type="text/event-stream", headers=SSE_HEADERS)

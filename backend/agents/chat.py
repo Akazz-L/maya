@@ -10,14 +10,15 @@ streaming loop that turns a tool call into a reviewable proposal is shared with
 the specialist reviewers in `backend.agents.reviewers`.
 """
 
-from collections.abc import AsyncIterator, Callable
+import asyncio
+from collections.abc import AsyncGenerator, Callable
 from dataclasses import dataclass
 from itertools import pairwise
 
 import anthropic
 from jiter import from_json
 
-from backend.llm import Usage, request_params, usage_from
+from backend.llm import Usage, request_params, usage_from, usage_so_far
 
 client = anthropic.AsyncAnthropic()
 
@@ -571,7 +572,7 @@ async def stream_turn(
     model_key: str,
     on_usage: Callable[[Usage], None],
     require_text: bool = True,
-) -> AsyncIterator[ChatEvent]:
+) -> AsyncGenerator[ChatEvent]:
     """Stream one assistant turn: the reply as it is written, then its proposal.
 
     Shared by the chat and by the specialist reviewers, which differ only in
@@ -598,20 +599,26 @@ async def stream_turn(
             tool_name: str | None = None
             json_buf = ""
             last_progress: ProposalProgress | None = None
-            async for event in stream:
-                if event.type == "text":
-                    wrote_text = wrote_text or bool(event.text.strip())
-                    yield TextDelta(event.text)
-                elif event.type == "content_block_start":
-                    block = event.content_block
-                    tool_name = block.name if block.type == "tool_use" else None
-                    json_buf = ""
-                elif event.type == "input_json" and tool_name == "write_draft":
-                    json_buf += event.partial_json
-                    progress = _progress_from(json_buf)
-                    if progress and progress != last_progress:
-                        last_progress = progress
-                        yield progress
+            try:
+                async for event in stream:
+                    if event.type == "text":
+                        wrote_text = wrote_text or bool(event.text.strip())
+                        yield TextDelta(event.text)
+                    elif event.type == "content_block_start":
+                        block = event.content_block
+                        tool_name = block.name if block.type == "tool_use" else None
+                        json_buf = ""
+                    elif event.type == "input_json" and tool_name == "write_draft":
+                        json_buf += event.partial_json
+                        progress = _progress_from(json_buf)
+                        if progress and progress != last_progress:
+                            last_progress = progress
+                            yield progress
+            except (GeneratorExit, asyncio.CancelledError):
+                # The client went away mid-reply. What was written was still billed.
+                if usage := usage_so_far(stream):
+                    on_usage(usage)
+                raise
 
             final = await stream.get_final_message()
             on_usage(usage_from(final))
@@ -652,13 +659,14 @@ async def stream_turn(
         return
 
 
-async def chat_event_stream(
+def chat_event_stream(
     state: dict, model_key: str, on_usage: Callable[[Usage], None]
-) -> AsyncIterator[ChatEvent]:
+) -> AsyncGenerator[ChatEvent]:
     """Answer one writer message: the reply as it is written, then the proposal
-    if there is one."""
+    if there is one. The turn's own generator, not a wrapper around it, so
+    closing this closes the call and reports its usage."""
     system, messages = build_turn(state)
-    async for event in stream_turn(
+    return stream_turn(
         system=system,
         messages=messages,
         tools=TOOLS,
@@ -666,5 +674,4 @@ async def chat_event_stream(
         body=state["draft"],
         model_key=model_key,
         on_usage=on_usage,
-    ):
-        yield event
+    )

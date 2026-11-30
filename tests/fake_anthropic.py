@@ -6,6 +6,7 @@ as they do in production. A test scripts the replies it cares about; any other
 request gets a default reply shaped to what it asked for.
 """
 
+import asyncio
 import json
 import sys
 from dataclasses import dataclass, field
@@ -40,6 +41,8 @@ class Reply:
     output_tokens: int = 50
     #: Send this many SSE events, then an `overloaded_error` in place of the rest.
     fail_after: int | None = None
+    #: Send this many SSE events, then never send another, as a model still thinking.
+    hang_after: int | None = None
 
     def message(self, model: str) -> dict:
         content: list[dict] = [{"type": "text", "text": "".join(self.text)}] if self.text else []
@@ -105,6 +108,11 @@ class Reply:
         ).encode()
 
 
+async def _hanging(sse: bytes, events: int):
+    yield b"".join(chunk + b"\n\n" for chunk in sse.split(b"\n\n")[:events])
+    await asyncio.Event().wait()
+
+
 def _block_start(index: int, block: dict) -> dict:
     return {"type": "content_block_start", "index": index, "content_block": block}
 
@@ -136,9 +144,10 @@ class FakeAnthropic:
         self.calls.append(body)
         reply = self._script.pop(0) if self._script else _default_reply(body)
         if body.get("stream"):
-            return httpx2.Response(
-                200, headers={"content-type": "text/event-stream"}, content=reply.sse(body["model"])
-            )
+            sse = reply.sse(body["model"])
+            if reply.hang_after is not None:
+                sse = _hanging(sse, reply.hang_after)
+            return httpx2.Response(200, headers={"content-type": "text/event-stream"}, content=sse)
         return httpx2.Response(200, json=reply.message(body["model"]))
 
 

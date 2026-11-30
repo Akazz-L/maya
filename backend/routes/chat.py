@@ -2,6 +2,7 @@ import uuid
 from functools import partial
 from typing import Annotated, Literal
 
+import anyio
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, StringConstraints, model_validator
@@ -108,12 +109,12 @@ async def chat_stream(
     async def gen():
         reply: list[str] = []
         proposal = None
+        events = (
+            reviewer_event_stream(reviewer, state, user.model_key, partial(meter.add, "review"))
+            if reviewer
+            else chat_event_stream(state, user.model_key, partial(meter.add, "chat"))
+        )
         try:
-            events = (
-                reviewer_event_stream(reviewer, state, user.model_key, partial(meter.add, "review"))
-                if reviewer
-                else chat_event_stream(state, user.model_key, partial(meter.add, "chat"))
-            )
             async for event in events:
                 if isinstance(event, TextDelta):
                     reply.append(event.text)
@@ -148,6 +149,14 @@ async def chat_stream(
             # Whatever the calls billed before failing is written before the error goes out.
             await meter.flush()
             yield sse({"type": "error", "detail": str(e)})
+        except BaseException:
+            # The client went away: the stream was cancelled, or closed at a yield.
+            # Close the agent so it reports what its call has used, then write it.
+            # Shielded, because every await in a cancelled scope is cancelled again.
+            with anyio.CancelScope(shield=True):
+                await events.aclose()
+                await meter.flush()
+            raise
 
     return StreamingResponse(gen(), media_type="text/event-stream", headers=SSE_HEADERS)
 

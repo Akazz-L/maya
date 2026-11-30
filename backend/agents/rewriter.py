@@ -1,8 +1,9 @@
-from collections.abc import AsyncIterator, Callable
+import asyncio
+from collections.abc import AsyncGenerator, Callable
 
 import anthropic
 
-from backend.llm import Usage, request_params, usage_from
+from backend.llm import Usage, request_params, usage_from, usage_so_far
 
 client = anthropic.AsyncAnthropic()
 
@@ -49,7 +50,7 @@ def _build_rewrite_messages(state: dict) -> tuple[str, str]:
 
 async def rewriter_token_stream(
     state: dict, model_key: str, on_usage: Callable[[Usage], None]
-) -> AsyncIterator[str]:
+) -> AsyncGenerator[str]:
     """Yield replacement text deltas as the model writes them. Owns the API
     call only; SSE framing is the endpoint's responsibility.
 
@@ -63,8 +64,14 @@ async def rewriter_token_stream(
         system=system_prompt,
         messages=[{"role": "user", "content": user_content}],
     ) as stream:
-        async for text in stream.text_stream:
-            yield text
+        try:
+            async for text in stream.text_stream:
+                yield text
+        except (GeneratorExit, asyncio.CancelledError):
+            # The client went away mid-rewrite. What was written was still billed.
+            if usage := usage_so_far(stream):
+                on_usage(usage)
+            raise
 
         # A reply cut off at max_tokens ends mid-passage. Splicing that over the
         # writer's prose would quietly delete the tail of their selection, so
