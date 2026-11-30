@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url';
 import { configDefaults, defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
+import { sentryVitePlugin } from '@sentry/vite-plugin';
 
 // In dev, proxy the backend API routes to the FastAPI server. It listens on
 // :8000 unless BACKEND_PORT says otherwise, which is how a second checkout runs
@@ -10,9 +11,20 @@ const API_ROUTES = ['/me', '/agents', '/billing', '/projects', '/static'];
 const BACKEND = `http://localhost:${process.env.BACKEND_PORT ?? 8000}`;
 
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), tailwindcss()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    // With a token, it builds hidden source maps, uploads them with the commit as the release,
+    // and deletes them from dist, which the backend serves file by file. Without one it is off.
+    sentryVitePlugin({ disable: !process.env.SENTRY_AUTH_TOKEN }),
+  ],
   // One .env at the repo root serves both sides; Vite exposes its VITE_* keys.
   envDir: '..',
+  define: {
+    'import.meta.env.RAILWAY_ENVIRONMENT_NAME': JSON.stringify(
+      process.env.RAILWAY_ENVIRONMENT_NAME ?? 'local',
+    ),
+  },
   // The E2E suite (`vite --mode e2e`) runs without a Clerk instance; see e2e/clerk-stub.tsx.
   resolve:
     mode === 'e2e'
