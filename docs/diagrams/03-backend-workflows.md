@@ -66,9 +66,11 @@ sequenceDiagram
     R-->>UI: {"plan": …, "usage": …}
 ```
 
-**The budget gate is the same on every generation route, and it is pre-flight only.**
-It reads the ledger and reserves nothing, and a call's cost lands only when the call finishes.
-So a request that starts under the cap always runs to completion, and a writer with several requests in flight at once can overshoot by one call per request.
+**The budget gate is the same on every generation route, and it runs a writer's AI requests one at a time.**
+A call's cost lands only when the call finishes, so the gate holds a per-writer lock until the response, stream included, has been sent, and the next request reads the ledger only after that.
+A request that starts under the cap always runs to completion, so requests fired at once overshoot by one request, not one per request.
+A stream the client abandons is not yet metered, because its usage arrives only with the final message.
+The lock is per process, so this holds while the app runs one uvicorn worker.
 Because the gate runs before any `StreamingResponse` exists, a blocked stream fails as a plain `402`, not as an error frame.
 
 **The `usage` in every response is the writer's meter after this call**, so the editor updates its spend without polling.

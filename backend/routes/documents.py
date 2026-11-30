@@ -1,7 +1,8 @@
 import uuid
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Response, status
-from pydantic import BaseModel
+from pydantic import BaseModel, StringConstraints, model_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.context import WINDOW, digest_hash, prior_chapters, prose_mode
@@ -22,21 +23,35 @@ from backend.routes.deps import require_project
 router = APIRouter(prefix="/projects/{project_id}/documents", tags=["documents"])
 
 
+Title = Annotated[str, StringConstraints(max_length=255)]
+
+
 class DocumentCreateRequest(BaseModel):
-    title: str | None = None
-    kind: str = "chapter"
+    title: Title | None = None
+    #: Every project is seeded with its one bible, so it is never created here.
+    kind: Literal["chapter", "note"] = "chapter"
 
 
 class DocumentUpdateRequest(BaseModel):
-    title: str | None = None
+    """A field left out is left alone. `kind` is not here: turning the bible
+    into a note would let it be deleted, and no view changes a kind."""
+
+    title: Title | None = None
     body: str | None = None
     brief: str | None = None
     plan: dict | None = None
-    kind: str | None = None
     #: The writer's own summary. Blank reverts to the generated one.
     summary: str | None = None
     #: The writer's own "story so far". Blank reverts to the generated one.
     digest: str | None = None
+
+    @model_validator(mode="after")
+    def _text_is_never_null(self):
+        # Only `plan`, `summary` and `digest` can be cleared; null is how they are.
+        for name in ("title", "body", "brief"):
+            if name in self.model_fields_set and getattr(self, name) is None:
+                raise ValueError(f"`{name}` cannot be null.")
+        return self
 
 
 class OrderRequest(BaseModel):

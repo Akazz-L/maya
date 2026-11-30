@@ -90,8 +90,8 @@ def closing_prose(body: str, max_words: int = VOICE_SAMPLE_WORDS) -> str:
 async def prior_chapters(db: AsyncSession, project_id: uuid.UUID, position: int) -> list[Document]:
     """Every written chapter before `position`, in order.
 
-    Notes are not chapters and an empty chapter has nothing to say, so neither
-    is here. Nothing is capped: what falls out of the window is folded into the
+    Notes are not chapters and an empty or blank chapter has nothing to say,
+    so neither is here. Nothing is capped: what falls out of the window is folded into the
     digest rather than forgotten.
     """
     result = await db.execute(
@@ -100,11 +100,11 @@ async def prior_chapters(db: AsyncSession, project_id: uuid.UUID, position: int)
             Document.project_id == project_id,
             Document.kind == "chapter",
             Document.position < position,
-            Document.body != "",
         )
         .order_by(Document.position)
     )
-    return list(result.scalars())
+    # Filtered here rather than in SQL: TRIM strips spaces but not newlines.
+    return [d for d in result.scalars() if d.body.strip()]
 
 
 def digest_hash(documents: list[Document]) -> str:

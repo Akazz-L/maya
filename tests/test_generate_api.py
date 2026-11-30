@@ -306,3 +306,40 @@ async def test_rewrite_stream_rejects_empty_input(chapter, body):
     client, project_id, doc_id = chapter
     resp = await client.post(f"/projects/{project_id}/documents/{doc_id}/rewrite/stream", json=body)
     assert resp.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_a_blank_chapter_is_not_summarized(chapter, fake_anthropic):
+    client, project_id, doc_id = chapter
+    url = f"/projects/{project_id}/documents/{doc_id}"
+    await client.patch(url, json={"body": "  \n\n \t"})
+
+    assert (await client.get(url)).json()["summary_status"] == "empty"
+    assert (await client.post(f"{url}/summary")).status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_a_blank_earlier_chapter_is_not_context(authed_client, sample_scene_plan):
+    client, project_id = authed_client
+    blank = (await client.post(f"/projects/{project_id}/documents", json={})).json()["id"]
+    await client.patch(f"/projects/{project_id}/documents/{blank}", json={"body": "\n\n  "})
+    later = (await client.post(f"/projects/{project_id}/documents", json={})).json()["id"]
+
+    mock = AsyncMock(return_value={"scene_plan": sample_scene_plan, "usage": Usage()})
+    with patch("backend.routes.generate.planner_node", new=mock):
+        await client.post(f"/projects/{project_id}/documents/{later}/plan")
+    assert mock.call_args.args[0]["previous_prose"] == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"instruction": "  ", "selection": "Some prose."},
+        {"instruction": "tighten", "selection": "\n "},
+    ],
+)
+async def test_a_blank_rewrite_is_refused_before_any_call(chapter, body):
+    client, project_id, doc_id = chapter
+    resp = await client.post(f"/projects/{project_id}/documents/{doc_id}/rewrite/stream", json=body)
+    assert resp.status_code == 422
