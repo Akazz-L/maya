@@ -204,25 +204,40 @@ class Meter:
         rolls the session back, so a later flush writes the same rows again
         rather than finding them gone: every one of them was a billed call.
         """
-        for operation, usage in self._events:
-            self._db.add(
-                UsageEvent(
-                    user_id=self._user_id,
-                    model_key=self._model_key,
-                    operation=operation,
-                    input_tokens=usage.input_tokens,
-                    output_tokens=usage.output_tokens,
-                    cache_read_input_tokens=usage.cache_read_input_tokens,
-                    cache_creation_input_tokens=usage.cache_creation_input_tokens,
-                    cost_micro_usd=int(cost_usd(self._model_key, usage) * _MICRO),
-                )
-            )
+        self._db.add_all(self._rows())
         try:
             await self._db.commit()
         except BaseException:
             await self._db.rollback()
             raise
         self._events.clear()
+
+    async def flush_abandoned(self) -> None:
+        """Write the collected usage of a request the client abandoned.
+
+        Through a session of its own: the cancel can land mid-query and leave
+        the request's session unusable, and nothing else an abandoned request
+        staged should be committed anyway.
+        """
+        async with AsyncSession(self._db.bind) as session:
+            session.add_all(self._rows())
+            await session.commit()
+        self._events.clear()
+
+    def _rows(self) -> list[UsageEvent]:
+        return [
+            UsageEvent(
+                user_id=self._user_id,
+                model_key=self._model_key,
+                operation=operation,
+                input_tokens=usage.input_tokens,
+                output_tokens=usage.output_tokens,
+                cache_read_input_tokens=usage.cache_read_input_tokens,
+                cache_creation_input_tokens=usage.cache_creation_input_tokens,
+                cost_micro_usd=int(cost_usd(self._model_key, usage) * _MICRO),
+            )
+            for operation, usage in self._events
+        ]
 
     async def snapshot(self) -> UsageSnapshot:
         return await snapshot(self._db, self._user)

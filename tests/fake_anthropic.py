@@ -108,8 +108,10 @@ class Reply:
         ).encode()
 
 
-async def _hanging(sse: bytes, events: int):
-    yield b"".join(chunk + b"\n\n" for chunk in sse.split(b"\n\n")[:events])
+async def _hanging(sse: bytes, events: int, hanging: asyncio.Event):
+    if events:
+        yield b"".join(chunk + b"\n\n" for chunk in sse.split(b"\n\n")[:events])
+    hanging.set()
     await asyncio.Event().wait()
 
 
@@ -133,6 +135,8 @@ class FakeAnthropic:
         #: The body of every Messages API call, in order.
         self.calls: list[dict] = []
         self._script: list[Reply] = []
+        #: Set once a `hang_after` reply has sent its events and gone quiet.
+        self.hanging = asyncio.Event()
 
     def reply(self, *replies: Reply) -> None:
         """Answer the next calls with these, in order; later calls get the default."""
@@ -146,7 +150,7 @@ class FakeAnthropic:
         if body.get("stream"):
             sse = reply.sse(body["model"])
             if reply.hang_after is not None:
-                sse = _hanging(sse, reply.hang_after)
+                sse = _hanging(sse, reply.hang_after, self.hanging)
             return httpx2.Response(200, headers={"content-type": "text/event-stream"}, content=sse)
         return httpx2.Response(200, json=reply.message(body["model"]))
 

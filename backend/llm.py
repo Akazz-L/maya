@@ -99,26 +99,36 @@ def usage_from(message) -> Usage:
     )
 
 
-def usage_so_far(stream) -> Usage | None:
-    """What a stream stopped before its final message has used so far, or None
-    if no message has started.
+def estimate_tokens(text: str) -> int:
+    """A token count that errs high: three ASCII characters a token, where
+    English prose runs nearer four, and a token for every other character,
+    where CJK text runs about one."""
+    other = sum(1 for c in text if not c.isascii())
+    return math.ceil((len(text) - other) / 3) + other
 
-    Input and cache tokens are exact: `message_start` carries them. Output is
-    reported only at the end, so it is estimated from what was written, at three
-    characters a token. That counts high for prose, so a reply abandoned on
-    purpose never comes out cheaper than one read to the end.
+
+def usage_so_far(stream, request: str) -> Usage:
+    """What a stream stopped before its final message has used so far.
+
+    Input and cache tokens are exact once `message_start` has arrived; before
+    it they are estimated from `request`, the text the call sent. Output is
+    reported only at the end, so it is estimated from what was written. Both
+    estimates err high, so a reply abandoned on purpose never comes out cheaper
+    than one read to the end.
     """
     snapshot = stream._current_snapshot_or_none()
     if snapshot is None:
-        return None
-    written = sum(
-        len(json.dumps(block.input))
-        if block.type == "tool_use"
-        else len(getattr(block, "text", None) or getattr(block, "thinking", None) or "")
-        for block in snapshot.content
+        return Usage(input_tokens=estimate_tokens(request))
+    written = estimate_tokens(
+        "".join(
+            json.dumps(block.input)
+            if block.type == "tool_use"
+            else getattr(block, "text", None) or getattr(block, "thinking", None) or ""
+            for block in snapshot.content
+        )
     )
     usage = usage_from(snapshot)
-    return replace(usage, output_tokens=max(usage.output_tokens, math.ceil(written / 3)))
+    return replace(usage, output_tokens=max(usage.output_tokens, written))
 
 
 def cost_usd(model_key: str, usage: Usage) -> Decimal:

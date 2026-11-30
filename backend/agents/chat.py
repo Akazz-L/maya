@@ -10,7 +10,7 @@ streaming loop that turns a tool call into a reviewable proposal is shared with
 the specialist reviewers in `backend.agents.reviewers`.
 """
 
-import asyncio
+import json
 from collections.abc import AsyncGenerator, Callable
 from dataclasses import dataclass
 from itertools import pairwise
@@ -614,10 +614,10 @@ async def stream_turn(
                         if progress and progress != last_progress:
                             last_progress = progress
                             yield progress
-            except (GeneratorExit, asyncio.CancelledError):
-                # The client went away mid-reply. What was written was still billed.
-                if usage := usage_so_far(stream):
-                    on_usage(usage)
+            except BaseException:
+                # The client went away, or the API failed, mid-reply. What was
+                # written was still billed.
+                on_usage(usage_so_far(stream, json.dumps([system, messages, tools], default=str)))
                 raise
 
             final = await stream.get_final_message()

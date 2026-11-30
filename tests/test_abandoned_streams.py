@@ -1,26 +1,44 @@
 """A writer who closes the tab mid-reply has still used the tokens written so
 far. The client is driven at the ASGI boundary, as uvicorn drives the app, and
-hangs up after the first chunk of the reply."""
+hangs up at a chosen moment. The ledger is read as soon as the app returns: the
+usage must be written within the request, not whenever the garbage collector
+gets to an abandoned stream."""
 
 import asyncio
-import gc
+import contextlib
 import json
+from collections.abc import Awaitable, Callable
 
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from backend.db import get_db
 from backend.db_models import Base, UsageEvent
+from backend.llm import estimate_tokens
 from backend.main import app
 from tests.conftest import TEST_CLERK_USER_ID
 from tests.fake_anthropic import Reply
 
+CHAT = ("chat/stream", {"content": "Draft it."}, "chat")
+REVIEW = ("chat/stream", {"agent": "continuity"}, "review")
+REWRITE = ("rewrite/stream", {"instruction": "tighten", "selection": "Some prose."}, "rewrite")
+STREAMS = pytest.mark.parametrize(
+    "path,body,operation", [CHAT, REVIEW, REWRITE], ids=["chat", "review", "rewrite"]
+)
 
-async def _hang_up_after_first_chunk(app, path: str, body: dict, *, model_hangs: bool) -> None:
-    hung_up = asyncio.Event()
+
+async def _request(
+    path: str,
+    body: dict,
+    *,
+    hang_up_when: Callable[[], Awaitable[object]],
+    on_chunk: Callable[[], Awaitable[None]] | None = None,
+) -> None:
+    """Send one request straight to the app, and hang up once `hang_up_when` returns."""
     requested = False
 
     async def receive():
@@ -28,15 +46,12 @@ async def _hang_up_after_first_chunk(app, path: str, body: dict, *, model_hangs:
         if not requested:
             requested = True
             return {"type": "http.request", "body": json.dumps(body).encode(), "more_body": False}
-        await hung_up.wait()
+        await hang_up_when()
         return {"type": "http.disconnect"}
 
     async def send(message):
-        if message["type"] == "http.response.body" and message.get("body"):
-            hung_up.set()
-            if not model_hangs:
-                # Let the hang-up land while this chunk is still being sent.
-                await asyncio.sleep(0)
+        if on_chunk and message["type"] == "http.response.body" and message.get("body"):
+            await on_chunk()
 
     scope = {
         "type": "http",
@@ -58,71 +73,117 @@ async def _hang_up_after_first_chunk(app, path: str, body: dict, *, model_hangs:
 
 
 @pytest_asyncio.fixture
-async def sessions(tmp_path, fake_clerk):
-    """One session per request on a file database, as in production: the usage
-    of a stream closed late is written on its own request's session."""
+async def chapter_url(tmp_path, fake_clerk, fake_anthropic):
+    """A chapter with a body, on a file database with one session per request,
+    as in production: an abandoned stream's usage goes through its own session."""
     engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'maya.db'}")
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
-    factory = async_sessionmaker(engine, expire_on_commit=False)
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
 
     async def per_request():
-        async with factory() as session:
+        async with sessions() as session:
             yield session
 
     app.dependency_overrides[get_db] = per_request
-    yield factory
-    app.dependency_overrides.clear()
-    await engine.dispose()
-
-
-async def _usage_rows(sessions) -> list[UsageEvent]:
-    """The ledger, once it has a row. Hung up while a chunk was being sent, the
-    stream is left at a yield, and is closed, and its usage written, only once
-    it is garbage-collected."""
-    for _ in range(200):
-        async with sessions() as session:
-            rows = list((await session.execute(select(UsageEvent))).scalars())
-        if rows:
-            return rows
-        gc.collect()
-        await asyncio.sleep(0)
-    return []
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("model_hangs", [True, False], ids=["while-writing", "while-sending"])
-@pytest.mark.parametrize(
-    "path,body,operation",
-    [
-        ("chat/stream", {"content": "Draft it."}, "chat"),
-        ("chat/stream", {"agent": "continuity"}, "review"),
-        ("rewrite/stream", {"instruction": "tighten", "selection": "Some prose."}, "rewrite"),
-    ],
-)
-async def test_an_abandoned_stream_is_still_metered(
-    sessions, fake_anthropic, path, body, operation, model_hangs
-):
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         client.headers["Authorization"] = f"Bearer {TEST_CLERK_USER_ID}"
         project_id = (await client.post("/projects", json={"name": "N"})).json()["project_id"]
         doc_id = (await client.post(f"/projects/{project_id}/documents", json={})).json()["id"]
-        await client.patch(
-            f"/projects/{project_id}/documents/{doc_id}", json={"body": "Some prose."}
-        )
-    fake_anthropic.reply(
-        Reply(
-            text=["Once ", "upon ", "a time"],
-            input_tokens=900,
-            hang_after=4 if model_hangs else None,
-        )
-    )
+        url = f"/projects/{project_id}/documents/{doc_id}"
+        await client.patch(url, json={"body": "Some prose."})
+    yield url, sessions
+    app.dependency_overrides.clear()
+    await engine.dispose()
 
-    await _hang_up_after_first_chunk(
-        app, f"/projects/{project_id}/documents/{doc_id}/{path}", body, model_hangs=model_hangs
-    )
 
-    rows = await _usage_rows(sessions)
-    assert [r.operation for r in rows] == [operation]
-    assert rows[0].input_tokens == 900
-    assert rows[0].output_tokens > 0
+async def _ledger(sessions) -> list[UsageEvent]:
+    async with sessions() as session:
+        return list((await session.execute(select(UsageEvent))).scalars())
+
+
+@STREAMS
+async def test_a_stream_abandoned_while_the_model_writes_is_metered(
+    chapter_url, fake_anthropic, path, body, operation
+):
+    url, sessions = chapter_url
+    # message_start, the text block's start, and two deltas; then the model goes quiet.
+    fake_anthropic.reply(Reply(text=["Once ", "upon ", "a time"], input_tokens=900, hang_after=4))
+
+    await _request(f"{url}/{path}", body, hang_up_when=fake_anthropic.hanging.wait)
+
+    [row] = await _ledger(sessions)
+    assert (row.operation, row.input_tokens) == (operation, 900)
+    assert row.output_tokens == estimate_tokens("Once upon ")
+
+
+@STREAMS
+async def test_a_stream_abandoned_while_a_chunk_is_sent_is_metered(
+    chapter_url, fake_anthropic, path, body, operation
+):
+    url, sessions = chapter_url
+    fake_anthropic.reply(Reply(text=["Once ", "upon ", "a time"], input_tokens=900))
+    hung_up = asyncio.Event()
+
+    async def hang_up_mid_send():
+        hung_up.set()
+        await asyncio.sleep(0)  # the hang-up lands while this chunk is still being sent
+
+    await _request(f"{url}/{path}", body, hang_up_when=hung_up.wait, on_chunk=hang_up_mid_send)
+
+    [row] = await _ledger(sessions)
+    assert (row.operation, row.input_tokens) == (operation, 900)
+    assert row.output_tokens >= estimate_tokens("Once ")
+
+
+@STREAMS
+async def test_a_stream_abandoned_before_the_model_starts_is_metered(
+    chapter_url, fake_anthropic, path, body, operation
+):
+    """No message_start yet, so nothing exact is known: the request is
+    estimated, since it was sent and may already be billed."""
+    url, sessions = chapter_url
+    fake_anthropic.reply(Reply(text=["Once "], hang_after=0))
+
+    await _request(f"{url}/{path}", body, hang_up_when=fake_anthropic.hanging.wait)
+
+    [row] = await _ledger(sessions)
+    request = fake_anthropic.calls[0]
+    assert row.operation == operation
+    assert row.input_tokens >= estimate_tokens(json.dumps(request["messages"]))
+    assert row.output_tokens == 0
+
+
+@pytest.mark.parametrize("path,body,operation", [CHAT, REWRITE], ids=["chat", "rewrite"])
+async def test_a_hang_up_as_the_usage_commits_writes_it_once(
+    chapter_url, fake_anthropic, monkeypatch, path, body, operation
+):
+    """The commit reaches the database, and the hang-up lands before it
+    returns. Cancelled there, the write would be rolled back in the session but
+    not in the database, and the cleanup would write the same rows again."""
+    url, sessions = chapter_url
+    fake_anthropic.reply(Reply(text=["Once ", "upon ", "a time"], input_tokens=900))
+    committed = asyncio.Event()
+    commit = AsyncSession.commit
+
+    async def slow_to_return(session):
+        writes_usage = any(isinstance(o, UsageEvent) for o in session.new)
+        await commit(session)
+        if writes_usage and not committed.is_set():
+            committed.set()
+            await asyncio.sleep(0.05)
+
+    monkeypatch.setattr(AsyncSession, "commit", slow_to_return)
+
+    # The hang-up then lands mid-query, after which aiosqlite cannot close the
+    # request's session; the usage goes through a session of its own.
+    with contextlib.suppress(OperationalError):
+        await _request(f"{url}/{path}", body, hang_up_when=committed.wait)
+
+    assert [(r.operation, r.input_tokens) for r in await _ledger(sessions)] == [(operation, 900)]
+
+
+def test_the_output_estimate_errs_high_for_every_script():
+    assert estimate_tokens("Once upon") == 3
+    # About one token a character in Chinese or Japanese; three a token would bill a third.
+    assert estimate_tokens("昔々、ある所に") == 7

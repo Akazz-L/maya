@@ -1,4 +1,3 @@
-import asyncio
 from collections.abc import AsyncGenerator, Callable
 
 import anthropic
@@ -67,10 +66,10 @@ async def rewriter_token_stream(
         try:
             async for text in stream.text_stream:
                 yield text
-        except (GeneratorExit, asyncio.CancelledError):
-            # The client went away mid-rewrite. What was written was still billed.
-            if usage := usage_so_far(stream):
-                on_usage(usage)
+        except BaseException:
+            # The client went away, or the API failed, mid-rewrite. What was
+            # written was still billed.
+            on_usage(usage_so_far(stream, system_prompt + user_content))
             raise
 
         # A reply cut off at max_tokens ends mid-passage. Splicing that over the

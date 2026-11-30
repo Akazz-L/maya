@@ -4,7 +4,6 @@ from typing import Annotated, Literal
 
 import anyio
 from fastapi import APIRouter, Depends, HTTPException, Response, status
-from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, StringConstraints, model_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,7 +15,7 @@ from backend.db import get_db
 from backend.db_models import Project, User
 from backend.doc_storage import body_hash
 from backend.routes.deps import require_chapter, require_project
-from backend.routes.sse import SSE_HEADERS, sse
+from backend.routes.sse import EventStream, cleanup_scope, sse
 from backend.usage import Meter, require_ai_budget
 
 router = APIRouter(prefix="/projects/{project_id}/documents/{document_id}/chat", tags=["chat"])
@@ -134,7 +133,10 @@ async def chat_stream(
                 proposal,
                 agent=body.agent,
             )
-            await meter.flush()  # commits the two messages with the usage
+            # Shielded: a hang-up landing after the commit reached the database
+            # would roll it back here and have the cleanup write the rows again.
+            with anyio.CancelScope(shield=True):
+                await meter.flush()  # commits the two messages with the usage
             yield sse(
                 {
                     "type": "done",
@@ -147,18 +149,21 @@ async def chat_stream(
             )
         except Exception as e:  # noqa: BLE001 - the stream has started, so any failure goes out as an error event
             # Whatever the calls billed before failing is written before the error goes out.
-            await meter.flush()
+            with anyio.CancelScope(shield=True):
+                await meter.flush()
             yield sse({"type": "error", "detail": str(e)})
         except BaseException:
             # The client went away: the stream was cancelled, or closed at a yield.
-            # Close the agent so it reports what its call has used, then write it.
-            # Shielded, because every await in a cancelled scope is cancelled again.
-            with anyio.CancelScope(shield=True):
-                await events.aclose()
-                await meter.flush()
+            # Close the agent so it reports what its call has used, then write it,
+            # even if closing it fails.
+            with cleanup_scope():
+                try:
+                    await events.aclose()
+                finally:
+                    await meter.flush_abandoned()
             raise
 
-    return StreamingResponse(gen(), media_type="text/event-stream", headers=SSE_HEADERS)
+    return EventStream(gen())
 
 
 @router.post("/messages/{message_id}/outcome")
