@@ -25,6 +25,12 @@ from backend.main import app
 from tests.conftest import TEST_CLERK_USER_ID
 from tests.fake_anthropic import Reply
 
+# Two tests cancel a query mid-flight on purpose, which strands its aiosqlite
+# connection until the collector reclaims it, sometimes one test later.
+pytestmark = pytest.mark.filterwarnings(
+    "ignore:The garbage collector is trying to clean up non-checked-in connection"
+)
+
 CHAT = ("chat/stream", {"content": "Draft it."}, "chat")
 REVIEW = ("chat/stream", {"agent": "continuity"}, "review")
 REWRITE = ("rewrite/stream", {"instruction": "tighten", "selection": "Some prose."}, "rewrite")
@@ -101,8 +107,8 @@ async def chapter_url(tmp_path, fake_clerk, fake_anthropic):
         await client.patch(url, json={"body": "Some prose."})
     yield url, sessions
     app.dependency_overrides.clear()
-    # A test that breaks a session mid-query strands its connection; reclaim it
-    # now, inside this test, rather than in whichever test the collector next runs.
+    # Reclaim any connection a test stranded while this module's warning
+    # filter applies, not in whichever later test the collector next runs.
     gc.collect()
     await engine.dispose()
 
@@ -164,9 +170,6 @@ async def test_a_stream_abandoned_before_the_model_starts_is_metered(
     assert row.output_tokens == 0
 
 
-@pytest.mark.filterwarnings(
-    "ignore:The garbage collector is trying to clean up non-checked-in connection"
-)
 @pytest.mark.parametrize("path,body,operation", [CHAT, REWRITE], ids=["chat", "rewrite"])
 async def test_a_hang_up_as_the_usage_commits_writes_it_once(
     chapter_url, fake_anthropic, monkeypatch, path, body, operation
@@ -284,9 +287,6 @@ async def test_usage_collected_before_the_stream_is_metered_when_the_client_is_g
     assert [(r.operation, r.input_tokens) for r in await _ledger(sessions)] == [("summarize", 300)]
 
 
-@pytest.mark.filterwarnings(
-    "ignore:The garbage collector is trying to clean up non-checked-in connection"
-)
 async def test_a_usage_commit_that_never_returns_cannot_pin_the_stream(
     chapter_url, fake_anthropic, monkeypatch
 ):
