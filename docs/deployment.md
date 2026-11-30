@@ -53,6 +53,31 @@ Production secrets should not sit in a file on a laptop or in the repository.
 | `STRIPE_PRICE_STARTER`, `_PRO`, `_STUDIO` | No | The live-mode price ids. |
 | `APP_URL` | No | The public HTTPS URL, used for checkout and portal return links. |
 | `DATABASE_URL` | Yes | |
+| `SENTRY_DSN` | No | The backend's Sentry project DSN, read at runtime. Unset, the backend sends nothing. |
+| `VITE_SENTRY_DSN` | No | The frontend's Sentry project DSN, inlined at build time. Unset, the SPA sends nothing. |
+| `SENTRY_AUTH_TOKEN` | Yes | Build time. Uploads the SPA's source maps. Unset, nothing is uploaded. |
+| `SENTRY_ORG`, `SENTRY_PROJECT` | No | Build time. The Sentry organization and the frontend project slug that the source maps go to. |
+
+## Monitoring
+
+Errors, traces and logs go to Sentry when the DSNs are set.
+Without them, nothing is sent, and dev and the tests run without the Sentry SDK.
+
+- The backend sends unhandled errors, failed chat and rewrite streams, a trace of every request, and its `logging` records at `INFO` and above.
+  Each Anthropic call in a trace carries its model, token counts and latency.
+- The frontend sends uncaught errors, React render errors, and a trace of each page load.
+  Its API requests carry the trace headers, so a page load and the backend requests it made share one trace.
+- Both sides report the Railway environment (`RAILWAY_ENVIRONMENT_NAME`) and use the commit (`RAILWAY_GIT_COMMIT_SHA`) as the release.
+  The frontend gets its release only when `SENTRY_AUTH_TOKEN` is set, because the source map plugin injects it.
+- With the token set, the build uploads hidden source maps and deletes them from `frontend/dist`, which the backend serves file by file.
+
+A writer's manuscript is private, so these are never sent: request and response bodies, Anthropic prompts and completions, local variables in stack frames, SQL parameters, and user details such as the IP address.
+The settings are in `backend/observability.py` and `frontend/src/main.tsx`.
+`tests/test_observability.py` fails if any manuscript text reaches the backend's Sentry envelopes.
+Exception messages are still sent, so never put prose into one.
+
+Every request is traced.
+Lower `traces_sample_rate` and `tracesSampleRate` when the span quota starts to matter.
 
 ## Stripe: going live
 
