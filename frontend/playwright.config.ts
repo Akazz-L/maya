@@ -50,6 +50,7 @@ export default defineConfig({
         ANTHROPIC_BASE_URL: FAKE_ANTHROPIC_URL,
         ANTHROPIC_API_KEY: 'e2e-fake-key',
         MONTHLY_BUDGET_USD: '5.00',
+        SENTRY_DSN: '',
       },
     },
     {
@@ -59,6 +60,8 @@ export default defineConfig({
       env: {
         BACKEND_PORT: new URL(BACKEND_URL).port,
         VITE_CLERK_PUBLISHABLE_KEY: 'pk_test_e2e',
+        // Vite lets the process environment win over the repo's .env, so a developer's DSN stays out.
+        VITE_SENTRY_DSN: '',
       },
     },
   ],
