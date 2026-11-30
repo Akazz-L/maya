@@ -30,12 +30,13 @@ CHILD = textwrap.dedent(
     import sentry_sdk
     from httpx import ASGITransport, AsyncClient
     from sentry_sdk.transport import Transport
+    from sqlalchemy import text
     from sqlalchemy.ext.asyncio import create_async_engine
 
     from backend import auth
     from backend.db_models import Base
     from backend.main import app  # init_sentry() runs here, as in a deploy
-    from backend.routes import chat, documents, generate
+    from backend.routes import chat, generate
     from tests.fake_anthropic import Reply, install
 
     manuscript, rewrite = os.environ["MANUSCRIPT"], os.environ["REWRITE"]
@@ -54,10 +55,6 @@ CHILD = textwrap.dedent(
         return "user_writer"
 
 
-    def disk_full(*args, **kwargs):
-        raise RuntimeError("disk full")
-
-
     async def broken_stream(*args, **kwargs):
         raise RuntimeError("stream broke")
         yield  # an async generator, like the agents' streams
@@ -71,7 +68,6 @@ CHILD = textwrap.dedent(
         engine = create_async_engine(os.environ["DATABASE_URL"])
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
-        await engine.dispose()
         async with AsyncClient(
             transport=ASGITransport(app=app, raise_app_exceptions=False),
             base_url="http://test",
@@ -92,8 +88,17 @@ CHILD = textwrap.dedent(
                 json={"instruction": "Tighten it.", "selection": manuscript},
             )
             await c.post(f"{url}/{chapter}/chat/stream", json={"content": "Thoughts?"})
-            documents.update_document = disk_full
-            await c.patch(f"{url}/{chapter}", json={"body": manuscript})
+            # The driver rejects the next save, so the error the app raises was built
+            # from a statement whose bound parameters hold the new body.
+            async with engine.begin() as conn:
+                await conn.execute(
+                    text(
+                        "CREATE TRIGGER disk_full BEFORE UPDATE ON documents"
+                        " BEGIN SELECT RAISE(ABORT, 'disk full'); END"
+                    )
+                )
+            await c.patch(f"{url}/{chapter}", json={"body": f"{manuscript}, and pushed."})
+        await engine.dispose()
         sentry_sdk.flush()
 
 
@@ -150,7 +155,8 @@ def _span_attributes(sent: list[str]) -> list[dict]:
 
 
 def _errors(sent: list[str], message: str) -> list[dict]:
-    return [e for e in _items(sent, "event") if e["exception"]["values"][-1]["value"] == message]
+    # Matches the root cause, which Sentry lists first, under any exception that wraps it.
+    return [e for e in _items(sent, "event") if e["exception"]["values"][0]["value"] == message]
 
 
 def test_a_crash_is_reported_with_its_route_environment_and_commit(sent):
