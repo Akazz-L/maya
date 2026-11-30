@@ -2,7 +2,6 @@ import uuid
 from functools import partial
 from typing import Annotated, Literal
 
-import anyio
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, StringConstraints, model_validator
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -15,7 +14,7 @@ from backend.db import get_db
 from backend.db_models import Project, User
 from backend.doc_storage import body_hash
 from backend.routes.deps import require_chapter, require_project
-from backend.routes.sse import EventStream, cleanup_scope, sse
+from backend.routes.sse import EventStream, cleanup_scope, flush_scope, sse
 from backend.usage import Meter, require_ai_budget
 
 router = APIRouter(prefix="/projects/{project_id}/documents/{document_id}/chat", tags=["chat"])
@@ -133,9 +132,7 @@ async def chat_stream(
                 proposal,
                 agent=body.agent,
             )
-            # Shielded: a hang-up landing after the commit reached the database
-            # would roll it back here and have the cleanup write the rows again.
-            with anyio.CancelScope(shield=True):
+            with flush_scope():
                 await meter.flush()  # commits the two messages with the usage
             yield sse(
                 {
@@ -149,21 +146,18 @@ async def chat_stream(
             )
         except Exception as e:  # noqa: BLE001 - the stream has started, so any failure goes out as an error event
             # Whatever the calls billed before failing is written before the error goes out.
-            with anyio.CancelScope(shield=True):
+            with flush_scope():
                 await meter.flush()
             yield sse({"type": "error", "detail": str(e)})
         except BaseException:
             # The client went away: the stream was cancelled, or closed at a yield.
-            # Close the agent so it reports what its call has used, then write it,
-            # even if closing it fails.
+            # Close the agent so it reports what its call has used; EventStream
+            # then writes it.
             with cleanup_scope():
-                try:
-                    await events.aclose()
-                finally:
-                    await meter.flush_abandoned()
+                await events.aclose()
             raise
 
-    return EventStream(gen())
+    return EventStream(gen(), on_close=meter.flush_abandoned)
 
 
 @router.post("/messages/{message_id}/outcome")

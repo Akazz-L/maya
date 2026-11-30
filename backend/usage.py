@@ -217,8 +217,11 @@ class Meter:
 
         Through a session of its own: the cancel can land mid-query and leave
         the request's session unusable, and nothing else an abandoned request
-        staged should be committed anyway.
+        staged should be committed anyway. Does nothing once every collected
+        event has been written, so it is safe to call after a normal end.
         """
+        if not self._events:
+            return
         async with AsyncSession(self._db.bind) as session:
             session.add_all(self._rows())
             await session.commit()

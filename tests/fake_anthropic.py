@@ -43,6 +43,10 @@ class Reply:
     fail_after: int | None = None
     #: Send this many SSE events, then never send another, as a model still thinking.
     hang_after: int | None = None
+    #: Never answer at all: the call is sent and its response headers never come.
+    hang_before_headers: bool = False
+    #: Refuse the call with this error status instead of answering it.
+    error_status: int | None = None
 
     def message(self, model: str) -> dict:
         content: list[dict] = [{"type": "text", "text": "".join(self.text)}] if self.text else []
@@ -142,11 +146,17 @@ class FakeAnthropic:
         """Answer the next calls with these, in order; later calls get the default."""
         self._script.extend(replies)
 
-    def handle(self, request: httpx2.Request) -> httpx2.Response:
+    async def handle(self, request: httpx2.Request) -> httpx2.Response:
         assert request.url.path == "/v1/messages", f"unexpected API call: {request.url}"
         body = json.loads(request.content)
         self.calls.append(body)
         reply = self._script.pop(0) if self._script else _default_reply(body)
+        if reply.hang_before_headers:
+            self.hanging.set()
+            await asyncio.Event().wait()
+        if reply.error_status:
+            error = {"type": "api_error", "message": "Refused by the test."}
+            return httpx2.Response(reply.error_status, json={"type": "error", "error": error})
         if body.get("stream"):
             sse = reply.sse(body["model"])
             if reply.hang_after is not None:

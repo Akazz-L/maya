@@ -18,7 +18,7 @@ from itertools import pairwise
 import anthropic
 from jiter import from_json
 
-from backend.llm import Usage, request_params, usage_from, usage_so_far
+from backend.llm import Usage, request_params, unbilled, usage_from, usage_so_far
 
 client = anthropic.AsyncAnthropic()
 
@@ -589,17 +589,18 @@ async def stream_turn(
     for attempt in range(2):
         # The request parts are plain dicts, not the SDK's TypedDicts: typing them
         # pushes NotRequired-key errors into every test that reads a prompt back.
-        async with client.messages.stream(
-            **request_params(model_key, max_tokens=_MAX_TOKENS),
-            system=system,  # pyright: ignore[reportArgumentType]
-            tools=tools,  # pyright: ignore[reportArgumentType]
-            tool_choice=tool_choice,  # pyright: ignore[reportArgumentType]
-            messages=messages,  # pyright: ignore[reportArgumentType]
-        ) as stream:
-            tool_name: str | None = None
-            json_buf = ""
-            last_progress: ProposalProgress | None = None
-            try:
+        stream = None
+        try:
+            async with client.messages.stream(
+                **request_params(model_key, max_tokens=_MAX_TOKENS),
+                system=system,  # pyright: ignore[reportArgumentType]
+                tools=tools,  # pyright: ignore[reportArgumentType]
+                tool_choice=tool_choice,  # pyright: ignore[reportArgumentType]
+                messages=messages,  # pyright: ignore[reportArgumentType]
+            ) as stream:
+                tool_name: str | None = None
+                json_buf = ""
+                last_progress: ProposalProgress | None = None
                 async for event in stream:
                     if event.type == "text":
                         wrote_text = wrote_text or bool(event.text.strip())
@@ -614,14 +615,14 @@ async def stream_turn(
                         if progress and progress != last_progress:
                             last_progress = progress
                             yield progress
-            except BaseException:
-                # The client went away, or the API failed, mid-reply. What was
-                # written was still billed.
+                final = await stream.get_final_message()
+        except BaseException as error:
+            # The client went away, or the API failed, before the final message.
+            # What the call used was still billed, unless the API refused it.
+            if not unbilled(stream, error):
                 on_usage(usage_so_far(stream, json.dumps([system, messages, tools], default=str)))
-                raise
-
-            final = await stream.get_final_message()
-            on_usage(usage_from(final))
+            raise
+        on_usage(usage_from(final))
 
         if final.stop_reason == "max_tokens":
             raise ChatTruncatedError(
