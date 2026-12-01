@@ -69,7 +69,7 @@ sequenceDiagram
 **The budget gate is the same on every generation route, and it runs a writer's AI requests one at a time.**
 A call's cost lands only when the call finishes, so the gate holds a per-writer lock until the response, stream included, has been sent, and the next request reads the ledger only after that.
 A request that starts under the cap always runs to completion, so requests fired at once overshoot by one request, not one per request.
-A stream the client abandons is not yet metered, because its usage arrives only with the final message.
+A stream the client abandons is metered too: its call reports what it had used when it was cut off, estimated on the high side where the API has not said yet, and the response writes it before the request ends.
 The lock is per process, so this holds while the app runs one uvicorn worker.
 Because the gate runs before any `StreamingResponse` exists, a blocked stream fails as a plain `402`, not as an error frame.
 

@@ -3,7 +3,6 @@ from functools import partial
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
-from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, StringConstraints, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -21,7 +20,7 @@ from backend.db import get_db
 from backend.db_models import Project, User
 from backend.doc_storage import get_bible_body, set_generated_summary, summary_status
 from backend.routes.deps import require_chapter, require_project
-from backend.routes.sse import SSE_HEADERS, sse
+from backend.routes.sse import EventStream, cleanup_scope, flush_scope, sse
 from backend.usage import Meter, require_ai_budget
 
 router = APIRouter(prefix="/projects/{project_id}/documents/{document_id}", tags=["generate"])
@@ -170,13 +169,13 @@ async def rewrite_stream(
 
     async def gen():
         buf = []
+        events = rewriter_token_stream(state, user.model_key, partial(meter.add, "rewrite"))
         try:
-            async for text in rewriter_token_stream(
-                state, user.model_key, partial(meter.add, "rewrite")
-            ):
+            async for text in events:
                 buf.append(text)
                 yield sse({"type": "delta", "text": text})
-            await meter.flush()
+            with flush_scope():
+                await meter.flush()
             yield sse(
                 {
                     "type": "done",
@@ -187,7 +186,16 @@ async def rewrite_stream(
         except Exception as e:  # noqa: BLE001 - the stream has started, so any failure goes out as an error event
             # A truncated rewrite is still a billed call, so the usage the
             # stream reported before raising is written before the error goes out.
-            await meter.flush()
+            if not isinstance(e, TimeoutError):  # a timed-out commit may have landed
+                with flush_scope():
+                    await meter.flush()
             yield sse({"type": "error", "detail": str(e)})
+        except BaseException:
+            # The client went away: the stream was cancelled, or closed at a yield.
+            # Close the agent so it reports what its call has used; EventStream
+            # then writes it.
+            with cleanup_scope():
+                await events.aclose()
+            raise
 
-    return StreamingResponse(gen(), media_type="text/event-stream", headers=SSE_HEADERS)
+    return EventStream(gen(), on_close=meter.flush_abandoned)

@@ -3,7 +3,6 @@ from functools import partial
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
-from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, StringConstraints, model_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -15,7 +14,7 @@ from backend.db import get_db
 from backend.db_models import Project, User
 from backend.doc_storage import body_hash
 from backend.routes.deps import require_chapter, require_project
-from backend.routes.sse import SSE_HEADERS, sse
+from backend.routes.sse import EventStream, cleanup_scope, flush_scope, sse
 from backend.usage import Meter, require_ai_budget
 
 router = APIRouter(prefix="/projects/{project_id}/documents/{document_id}/chat", tags=["chat"])
@@ -108,12 +107,12 @@ async def chat_stream(
     async def gen():
         reply: list[str] = []
         proposal = None
+        events = (
+            reviewer_event_stream(reviewer, state, user.model_key, partial(meter.add, "review"))
+            if reviewer
+            else chat_event_stream(state, user.model_key, partial(meter.add, "chat"))
+        )
         try:
-            events = (
-                reviewer_event_stream(reviewer, state, user.model_key, partial(meter.add, "review"))
-                if reviewer
-                else chat_event_stream(state, user.model_key, partial(meter.add, "chat"))
-            )
             async for event in events:
                 if isinstance(event, TextDelta):
                     reply.append(event.text)
@@ -133,7 +132,8 @@ async def chat_stream(
                 proposal,
                 agent=body.agent,
             )
-            await meter.flush()  # commits the two messages with the usage
+            with flush_scope():
+                await meter.flush()  # commits the two messages with the usage
             yield sse(
                 {
                     "type": "done",
@@ -146,10 +146,19 @@ async def chat_stream(
             )
         except Exception as e:  # noqa: BLE001 - the stream has started, so any failure goes out as an error event
             # Whatever the calls billed before failing is written before the error goes out.
-            await meter.flush()
+            if not isinstance(e, TimeoutError):  # a timed-out commit may have landed
+                with flush_scope():
+                    await meter.flush()
             yield sse({"type": "error", "detail": str(e)})
+        except BaseException:
+            # The client went away: the stream was cancelled, or closed at a yield.
+            # Close the agent so it reports what its call has used; EventStream
+            # then writes it.
+            with cleanup_scope():
+                await events.aclose()
+            raise
 
-    return StreamingResponse(gen(), media_type="text/event-stream", headers=SSE_HEADERS)
+    return EventStream(gen(), on_close=meter.flush_abandoned)
 
 
 @router.post("/messages/{message_id}/outcome")

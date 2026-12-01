@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
 
+import anyio
 from fastapi import Depends, HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -204,27 +205,52 @@ class Meter:
 
         The collected usage is kept until the commit succeeds. A failed commit
         rolls the session back, so a later flush writes the same rows again
-        rather than finding them gone: every one of them was a billed call.
+        rather than finding them gone: every one of them was a billed call. A
+        commit cancelled midway may have landed, so its usage is dropped
+        rather than risk writing it twice.
         """
-        for operation, usage in self._events:
-            self._db.add(
-                UsageEvent(
-                    user_id=self._user_id,
-                    model_key=self._model_key,
-                    operation=operation,
-                    input_tokens=usage.input_tokens,
-                    output_tokens=usage.output_tokens,
-                    cache_read_input_tokens=usage.cache_read_input_tokens,
-                    cache_creation_input_tokens=usage.cache_creation_input_tokens,
-                    cost_micro_usd=int(cost_usd(self._model_key, usage) * _MICRO),
-                )
-            )
+        self._db.add_all(self._rows())
         try:
             await self._db.commit()
+        except anyio.get_cancelled_exc_class():
+            # Cut off mid-commit, by a deadline: the rows may have landed, and
+            # writing them again would charge the writer twice.
+            self._events.clear()
+            raise
         except BaseException:
             await self._db.rollback()
             raise
         self._events.clear()
+
+    async def flush_abandoned(self) -> None:
+        """Write the collected usage of a request the client abandoned.
+
+        Through a session of its own: the cancel can land mid-query and leave
+        the request's session unusable, and nothing else an abandoned request
+        staged should be committed anyway. Does nothing once every collected
+        event has been written, so it is safe to call after a normal end.
+        """
+        if not self._events:
+            return
+        async with AsyncSession(self._db.bind) as session:
+            session.add_all(self._rows())
+            await session.commit()
+        self._events.clear()
+
+    def _rows(self) -> list[UsageEvent]:
+        return [
+            UsageEvent(
+                user_id=self._user_id,
+                model_key=self._model_key,
+                operation=operation,
+                input_tokens=usage.input_tokens,
+                output_tokens=usage.output_tokens,
+                cache_read_input_tokens=usage.cache_read_input_tokens,
+                cache_creation_input_tokens=usage.cache_creation_input_tokens,
+                cost_micro_usd=int(cost_usd(self._model_key, usage) * _MICRO),
+            )
+            for operation, usage in self._events
+        ]
 
     async def snapshot(self) -> UsageSnapshot:
         return await snapshot(self._db, self._user)
@@ -249,8 +275,8 @@ async def require_ai_budget(
     included, has been sent, and the next request checks the ledger only after
     the one before it has written its cost. Requests fired at once therefore
     overshoot by one request (one call plus the summaries it refreshes), not
-    one per request. A stream the client abandons is not yet metered: its usage
-    arrives only with the final message.
+    one per request. A stream the client abandons is metered too, from what its
+    call had used when it was cut off (backend/routes/sse.py).
     Because the check runs before the StreamingResponse is constructed, a
     blocked stream fails as a plain 402 body rather than an error frame inside
     an otherwise-successful SSE response.

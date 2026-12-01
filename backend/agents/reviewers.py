@@ -10,7 +10,7 @@ the fixes against the chapter, the one correction attempt, streaming, metering,
 storage — is already shared.
 """
 
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncGenerator, Callable
 from dataclasses import dataclass
 
 from backend.agents.chat import ChatEvent, plan_text, stream_turn, suggest_tool
@@ -100,7 +100,7 @@ def reviewer_event_stream(
     state: dict,
     model_key: str,
     on_usage: Callable[[Usage], None],
-) -> AsyncIterator[ChatEvent]:
+) -> AsyncGenerator[ChatEvent]:
     """Run one review pass. Yields the same events a chat turn does, so the
     endpoint, the store and the editor need no special case for a reviewer."""
     system = [

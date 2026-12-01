@@ -6,8 +6,12 @@ one-line edit here rather than a data migration over every row that recorded
 which model it used.
 """
 
-from dataclasses import dataclass
+import json
+import math
+from dataclasses import dataclass, replace
 from decimal import Decimal
+
+import anthropic
 
 # Cache reads bill at a tenth of the input rate; cache writes at 1.25x. The chat
 # caches its stable layers — rules and bible, the story so far, the voice sample
@@ -95,6 +99,45 @@ def usage_from(message) -> Usage:
         cache_read_input_tokens=getattr(raw, "cache_read_input_tokens", 0) or 0,
         cache_creation_input_tokens=getattr(raw, "cache_creation_input_tokens", 0) or 0,
     )
+
+
+def billable_token_estimate(text: str) -> int:
+    """A token count that errs high: three ASCII characters a token, where
+    English prose runs nearer four, and a token for every other character,
+    where CJK text runs about one."""
+    other = sum(1 for c in text if not c.isascii())
+    return math.ceil((len(text) - other) / 3) + other
+
+
+def unbilled(stream, error: BaseException) -> bool:
+    """Whether a call that failed before its final message cost nothing: the
+    API answered it with an error status, so it never started streaming."""
+    return stream is None and isinstance(error, anthropic.APIStatusError)
+
+
+def usage_so_far(stream, request: str) -> Usage:
+    """What a stream stopped before its final message has used so far.
+
+    `stream` is None when the call never got its response headers. Input and
+    cache tokens are exact once `message_start` has arrived; before it they are
+    estimated from `request`, the text the call sent. Output is
+    reported only at the end, so it is estimated from what was written. Both
+    estimates err high, so a reply abandoned on purpose never comes out cheaper
+    than one read to the end.
+    """
+    snapshot = stream._current_snapshot_or_none() if stream is not None else None
+    if snapshot is None:
+        return Usage(input_tokens=billable_token_estimate(request))
+    written = billable_token_estimate(
+        "".join(
+            json.dumps(block.input)
+            if block.type == "tool_use"
+            else getattr(block, "text", None) or getattr(block, "thinking", None) or ""
+            for block in snapshot.content
+        )
+    )
+    usage = usage_from(snapshot)
+    return replace(usage, output_tokens=max(usage.output_tokens, written))
 
 
 def cost_usd(model_key: str, usage: Usage) -> Decimal:

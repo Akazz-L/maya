@@ -1,8 +1,8 @@
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncGenerator, Callable
 
 import anthropic
 
-from backend.llm import Usage, request_params, usage_from
+from backend.llm import Usage, request_params, unbilled, usage_from, usage_so_far
 
 client = anthropic.AsyncAnthropic()
 
@@ -49,7 +49,7 @@ def _build_rewrite_messages(state: dict) -> tuple[str, str]:
 
 async def rewriter_token_stream(
     state: dict, model_key: str, on_usage: Callable[[Usage], None]
-) -> AsyncIterator[str]:
+) -> AsyncGenerator[str]:
     """Yield replacement text deltas as the model writes them. Owns the API
     call only; SSE framing is the endpoint's responsibility.
 
@@ -58,20 +58,28 @@ async def rewriter_token_stream(
     """
     system_prompt, user_content = _build_rewrite_messages(state)
 
-    async with client.messages.stream(
-        **request_params(model_key, max_tokens=4096),
-        system=system_prompt,
-        messages=[{"role": "user", "content": user_content}],
-    ) as stream:
-        async for text in stream.text_stream:
-            yield text
+    stream = None
+    try:
+        async with client.messages.stream(
+            **request_params(model_key, max_tokens=4096),
+            system=system_prompt,
+            messages=[{"role": "user", "content": user_content}],
+        ) as stream:
+            async for text in stream.text_stream:
+                yield text
+            final = await stream.get_final_message()
+    except BaseException as error:
+        # The client went away, or the API failed, before the final message.
+        # What the call used was still billed, unless the API refused it.
+        if not unbilled(stream, error):
+            on_usage(usage_so_far(stream, system_prompt + user_content))
+        raise
+    on_usage(usage_from(final))
 
-        # A reply cut off at max_tokens ends mid-passage. Splicing that over the
-        # writer's prose would quietly delete the tail of their selection, so
-        # fail instead and let the client keep the original.
-        final = await stream.get_final_message()
-        on_usage(usage_from(final))
-        if final.stop_reason == "max_tokens":
-            raise RewriteTruncatedError(
-                "The rewrite was cut off before the passage ended. Select a shorter passage."
-            )
+    # A reply cut off at max_tokens ends mid-passage. Splicing that over the
+    # writer's prose would quietly delete the tail of their selection, so
+    # fail instead and let the client keep the original.
+    if final.stop_reason == "max_tokens":
+        raise RewriteTruncatedError(
+            "The rewrite was cut off before the passage ended. Select a shorter passage."
+        )

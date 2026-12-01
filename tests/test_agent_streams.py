@@ -93,18 +93,22 @@ async def test_a_review_pass_returns_its_fixes_as_one_reviewable_set(chapter, db
     assert [op for op, *_ in await _usage(db)] == ["review"]
 
 
-@pytest.mark.parametrize("path,body,_", [CHAT, REVIEW, REWRITE], ids=["chat", "review", "rewrite"])
+@pytest.mark.parametrize(
+    "path,body,operation", [CHAT, REVIEW, REWRITE], ids=["chat", "review", "rewrite"]
+)
 async def test_an_api_error_mid_stream_ends_in_an_error_frame_and_changes_nothing(
-    chapter, path, body, _
+    chapter, db, path, body, operation
 ):
     client, fake, url = chapter
     # Three events in: message_start, the text block's start, and one delta.
-    fake.reply(Reply(text=["The gates ", "hold."], fail_after=3))
+    fake.reply(Reply(text=["The gates ", "hold."], input_tokens=700, fail_after=3))
 
     frames = _frames(await client.post(f"{url}/{path}", json=body))
 
     assert [f["type"] for f in frames] == ["delta", "error"]
     assert "overloaded" in frames[-1]["detail"]
+    # The call failed, but what it had read and written was billed.
+    assert [(op, i) for op, i, _ in await _usage(db)] == [(operation, 700)]
     assert (await client.get(f"{url}/chat")).json()["messages"] == []
     assert (await client.get(url)).json()["body"] == BODY
     # Nothing was left half-done: the next turn goes through.
