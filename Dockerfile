@@ -22,6 +22,17 @@ COPY frontend/ ./
 # the SPA throws on load and renders a blank page.
 ARG VITE_CLERK_PUBLISHABLE_KEY
 ENV VITE_CLERK_PUBLISHABLE_KEY=$VITE_CLERK_PUBLISHABLE_KEY
+# Sentry, all optional. The DSN is inlined into the bundle. The two Railway
+# variables name the environment and the release, since the image has no .git.
+# The token, org and project upload the source maps. A build ARG is an
+# environment variable to RUN, and this stage is discarded, so the token never
+# reaches the runtime image.
+ARG VITE_SENTRY_DSN
+ARG RAILWAY_ENVIRONMENT_NAME
+ARG RAILWAY_GIT_COMMIT_SHA
+ARG SENTRY_AUTH_TOKEN
+ARG SENTRY_ORG
+ARG SENTRY_PROJECT
 RUN npm run build
 
 # --- Stage 2: runtime -------------------------------------------------------

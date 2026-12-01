@@ -104,6 +104,11 @@ def get_stripe_webhook_secret() -> str | None:
     return os.getenv("STRIPE_WEBHOOK_SECRET") or None
 
 
+def get_sentry_dsn() -> str | None:
+    """Unset, monitoring is off: the Sentry SDK is never initialized."""
+    return os.getenv("SENTRY_DSN") or None
+
+
 def validate_settings() -> None:
     """Fail the deploy at startup rather than at the first request."""
     if not os.getenv("ANTHROPIC_API_KEY"):

@@ -1,6 +1,6 @@
 # System overview
 
-Maya is one FastAPI process, one React single-page app, one SQL database, and three external services: the Anthropic API, Clerk for accounts and sessions, and Stripe for paid plans.
+Maya is one FastAPI process, one React single-page app, one SQL database, and four external services: the Anthropic API, Clerk for accounts and sessions, Stripe for paid plans, and Sentry for errors, traces and logs.
 There is no queue, no cache server, and no background worker: every generation happens inside the HTTP request that asked for it.
 
 ```mermaid
@@ -27,6 +27,7 @@ graph TB
     SQL[("SQLite ./maya.db<br/>or PostgreSQL via DATABASE_URL")]
     CLERK["Clerk<br/>sign-up · sign-in · sessions"]
     STRIPE["Stripe<br/>checkout · billing portal · subscriptions"]
+    SENTRY["Sentry<br/>errors · traces · logs<br/>only when a DSN is set"]
 
     SPA -->|"sign in, getToken()"| CLERK
     SPA -->|"fetch, Bearer Clerk session token"| MAIN
@@ -56,6 +57,8 @@ graph TB
     CSTORE --> DB
     CTX --> DB
     DB --> SQL
+    SPA -.->|"errors, page load traces"| SENTRY
+    server -.->|"errors, request traces, logs<br/>backend/observability.py"| SENTRY
 
     classDef ext fill:#fff4e5,stroke:#d08770
     class ANTHROPIC,SQL ext

@@ -94,5 +94,8 @@ async def planner_node(state: dict, model_key: str) -> dict:
 
     tool_use = next((b for b in response.content if b.type == "tool_use"), None)
     if tool_use is None:
-        raise RuntimeError(f"Claude did not return a tool_use block; content={response.content!r}")
+        # Not the content: it can quote the writer's story, and this message reaches Sentry.
+        raise RuntimeError(
+            f"Claude did not return a tool_use block (stop_reason={response.stop_reason!r})"
+        )
     return {"scene_plan": tool_use.input, "usage": usage_from(response)}
