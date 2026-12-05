@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v10.4.0
+        uses: astral-sh/setup-uv@v10.4.1
 
       # Audits exactly what uv.lock pins; --locked fails on a drifted lock.
       # `shell: bash` adds pipefail, so a failed export cannot pass as clean.
