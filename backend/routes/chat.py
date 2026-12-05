@@ -1,3 +1,4 @@
+import logging
 import uuid
 from functools import partial
 from typing import Annotated, Literal
@@ -18,6 +19,7 @@ from backend.routes.sse import EventStream, cleanup_scope, flush_scope, sse
 from backend.usage import Meter, require_ai_budget
 
 router = APIRouter(prefix="/projects/{project_id}/documents/{document_id}/chat", tags=["chat"])
+_logger = logging.getLogger(__name__)
 
 
 class ChatBody(BaseModel):
@@ -144,7 +146,8 @@ async def chat_stream(
                     "usage": (await meter.snapshot()).as_dict(),
                 }
             )
-        except Exception as e:  # noqa: BLE001 - the stream has started, so any failure goes out as an error event
+        except Exception as e:  # the stream has started, so any failure goes out as an error event
+            _logger.exception("Chat stream failed")
             # Whatever the calls billed before failing is written before the error goes out.
             if not isinstance(e, TimeoutError):  # a timed-out commit may have landed
                 with flush_scope():
