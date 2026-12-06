@@ -957,6 +957,7 @@ dependencies = [
     { name = "asyncpg" },
     { name = "clerk-backend-api" },
     { name = "fastapi" },
+    { name = "httpx" },
     { name = "jiter" },
     { name = "pydantic" },
     { name = "python-dotenv" },
@@ -969,7 +970,6 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
-    { name = "httpx" },
     { name = "httpx2" },
     { name = "pyright" },
     { name = "pytest" },
@@ -986,6 +986,7 @@ requires-dist = [
     { name = "asyncpg", specifier = ">=0.29.0" },
     { name = "clerk-backend-api", specifier = ">=7.0.0" },
     { name = "fastapi", specifier = ">=0.115.0" },
+    { name = "httpx", specifier = ">=0.29.0" },
     { name = "jiter", specifier = ">=0.15.0" },
     { name = "pydantic", specifier = ">=2.0.0" },
     { name = "python-dotenv", specifier = ">=1.0.0" },
@@ -998,7 +999,6 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "httpx", specifier = ">=0.27.0" },
     { name = "httpx2", specifier = ">=2.16.2" },
     { name = "pyright", specifier = ">=1.1.414" },
     { name = "pytest", specifier = ">=8.0.0" },

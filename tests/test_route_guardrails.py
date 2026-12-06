@@ -34,6 +34,9 @@ PUBLIC = {
     # Stripe calls this, not a writer. It has no session and is authenticated
     # by the signature of its body against STRIPE_WEBHOOK_SECRET instead.
     ("POST", "/billing/webhook"),
+    # The SPA's Sentry tunnel, which must work signed out. It forwards only
+    # envelopes for VITE_SENTRY_DSN, and only to that project.
+    ("POST", "/monitoring"),
 }
 
 P = "/projects/{project_id}"
