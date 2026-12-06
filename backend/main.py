@@ -25,6 +25,7 @@ from backend.routes import billing as billing_routes
 from backend.routes import chat as chat_routes
 from backend.routes import documents as documents_routes
 from backend.routes import generate as generate_routes
+from backend.routes import monitoring as monitoring_routes
 from backend.routes.deps import require_project
 from backend.settings import validate_settings
 from backend.usage import entitlement
@@ -223,6 +224,7 @@ app.include_router(documents_routes.router)
 app.include_router(generate_routes.router)
 app.include_router(chat_routes.router)
 app.include_router(billing_routes.router)
+app.include_router(monitoring_routes.router)
 
 
 # ---------------------------------------------------------------------------

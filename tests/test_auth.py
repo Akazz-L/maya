@@ -131,7 +131,11 @@ def test_railway_public_domain_is_the_authorized_party(monkeypatch):
 
 @pytest.mark.parametrize(
     ("var", "value"),
-    [("ANTHROPIC_API_KEY", None), ("MONTHLY_BUDGET_USD", "5,00")],
+    [
+        ("ANTHROPIC_API_KEY", None),
+        ("MONTHLY_BUDGET_USD", "5,00"),
+        ("VITE_SENTRY_DSN", "sentry.io/2"),
+    ],
 )
 def test_bad_settings_are_refused_at_startup(monkeypatch, var, value):
     from backend.settings import validate_settings

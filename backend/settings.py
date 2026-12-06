@@ -2,6 +2,8 @@ import logging
 import os
 from decimal import Decimal
 
+from sentry_sdk.utils import BadDsn, Dsn
+
 # `.env` is loaded by the package itself (see backend/__init__.py), so every
 # getter below reads an environment that is already populated.
 
@@ -109,12 +111,27 @@ def get_sentry_dsn() -> str | None:
     return os.getenv("SENTRY_DSN") or None
 
 
+def get_browser_sentry_dsn() -> Dsn | None:
+    """The SPA's DSN, which its build also inlines. Unset, the /monitoring tunnel is off.
+
+    Parsed here so a malformed value fails the deploy instead of every forwarded error.
+    """
+    raw = os.getenv("VITE_SENTRY_DSN")
+    if not raw:
+        return None
+    try:
+        return Dsn(raw)
+    except BadDsn as e:
+        raise RuntimeError(f"VITE_SENTRY_DSN is not a Sentry DSN: {e}") from e
+
+
 def validate_settings() -> None:
     """Fail the deploy at startup rather than at the first request."""
     if not os.getenv("ANTHROPIC_API_KEY"):
         raise RuntimeError("ANTHROPIC_API_KEY environment variable is not set")
     get_clerk_secret_key()
     get_clerk_authorized_parties()
+    get_browser_sentry_dsn()
     if is_ai_budget_disabled():
         logging.getLogger(__name__).warning(
             "DISABLE_AI_BUDGET is set: no AI budget is enforced. Never use this in production."

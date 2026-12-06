@@ -1,8 +1,17 @@
-import { beforeBreadcrumb, beforeSendSpan, type StreamedSpan } from './sentry';
+import * as Sentry from '@sentry/react';
+import { beforeBreadcrumb, beforeSendSpan, initSentry, type StreamedSpan } from './sentry';
+
+vi.mock('@sentry/react', () => ({ init: vi.fn(), browserTracingIntegration: vi.fn() }));
 
 const TITLE = 'The Citadel Gate';
 
 describe('what the frontend sends to Sentry', () => {
+  it('sends its reports through the app, which ad blockers leave alone', () => {
+    initSentry('https://publickey@o1.ingest.de.sentry.io/2');
+
+    expect(Sentry.init).toHaveBeenCalledWith(expect.objectContaining({ tunnel: '/monitoring' }));
+  });
+
   it('drops a click breadcrumb that names a chapter, and keeps a fetch breadcrumb', () => {
     const click = {
       category: 'ui.click',

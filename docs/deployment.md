@@ -54,7 +54,7 @@ Production secrets should not sit in a file on a laptop or in the repository.
 | `APP_URL` | No | The public HTTPS URL, used for checkout and portal return links. |
 | `DATABASE_URL` | Yes | |
 | `SENTRY_DSN` | No | The backend's Sentry project DSN, read at runtime. Unset, the backend sends nothing. |
-| `VITE_SENTRY_DSN` | No | The frontend's Sentry project DSN, inlined at build time. Unset, the SPA sends nothing. |
+| `VITE_SENTRY_DSN` | No | The frontend's Sentry project DSN, inlined at build time and read by the backend at runtime for the `/monitoring` tunnel. Unset, the SPA sends nothing. |
 | `SENTRY_AUTH_TOKEN` | Yes | Build time. Uploads the SPA's source maps. Unset, nothing is uploaded. See Monitoring for the scope it must have. |
 | `SENTRY_ORG`, `SENTRY_PROJECT` | No | Build time. The Sentry organization and the frontend project slug that the source maps go to. |
 
@@ -67,6 +67,16 @@ Without them, nothing is sent, and dev and the tests run without the Sentry SDK.
   Each Anthropic call in a trace carries its model, token counts and latency.
 - The frontend sends uncaught errors, React render errors, and a trace of each page load.
   Its API requests carry the trace headers, so a page load and the backend requests it made share one trace.
+- The frontend sends to Sentry through the backend, because ad blockers block requests to Sentry's ingest host.
+  The SPA posts its envelopes to `POST /monitoring` (`backend/routes/monitoring.py`), and the backend forwards them to Sentry unchanged.
+  The path avoids the word "sentry", which blocklists match.
+  The backend reads `VITE_SENTRY_DSN` at runtime for this, so the variable must reach the running service as well as the build, as Railway service variables do.
+  The route takes no sign-in, like `/billing/webhook`, so errors on signed-out pages and after a session expires still arrive.
+  Instead, it refuses anything but the SPA's own envelopes.
+  It answers a 404 when `VITE_SENTRY_DSN` is unset, a 413 for a body over 1 MiB, a 400 for a body that is not a Sentry envelope, and a 403 for an envelope whose DSN differs from `VITE_SENTRY_DSN` in scheme, host, public key or project.
+  It always forwards to the project of `VITE_SENTRY_DSN`, never to an address from the request, so it cannot relay to anywhere else.
+  It returns Sentry's status and rate limit headers, or a 502 when Sentry cannot be reached.
+  The backend does not trace these requests.
 - Both sides report the Railway environment (`RAILWAY_ENVIRONMENT_NAME`) and use the commit (`RAILWAY_GIT_COMMIT_SHA`) as the release.
   The frontend gets its release only when `SENTRY_AUTH_TOKEN` is set, because the source map plugin injects it.
 - With the token set, the build uploads hidden source maps and deletes them from `frontend/dist`, which the backend serves file by file.
