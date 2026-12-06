@@ -26,6 +26,7 @@ CHILD = textwrap.dedent(
     """
     import asyncio, json, os, sys
 
+    import httpx
     import pytest
     import sentry_sdk
     from httpx import ASGITransport, AsyncClient
@@ -36,7 +37,7 @@ CHILD = textwrap.dedent(
     from backend import auth
     from backend.db_models import Base
     from backend.main import app  # init_sentry() runs here, as in a deploy
-    from backend.routes import chat, generate
+    from backend.routes import chat, generate, monitoring
     from tests.fake_anthropic import Reply, install
 
     manuscript, rewrite = os.environ["MANUSCRIPT"], os.environ["REWRITE"]
@@ -61,6 +62,7 @@ CHILD = textwrap.dedent(
 
 
     auth.verify_session = verify_session
+    monitoring.client = httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(200)))
     install(pytest.MonkeyPatch()).reply(Reply(text=[rewrite]))
 
 
@@ -88,6 +90,9 @@ CHILD = textwrap.dedent(
                 json={"instruction": "Tighten it.", "selection": manuscript},
             )
             await c.post(f"{url}/{chapter}/chat/stream", json={"content": "Thoughts?"})
+            header = json.dumps({"dsn": os.environ["VITE_SENTRY_DSN"]})
+            tunneled = await c.post("/monitoring", content=f'{header}\\n{{"type":"event"}}\\n{{}}\\n')
+            assert tunneled.status_code == 200, tunneled.text
             # The driver rejects the next save, so the error the app raises was built
             # from a statement whose bound parameters hold the new body.
             async with engine.begin() as conn:
@@ -123,6 +128,7 @@ def sent(tmp_path_factory) -> list[str]:
             "MANUSCRIPT": MANUSCRIPT,
             "REWRITE": REWRITE,
             "SENTRY_DSN": "http://publickey@sentry.invalid/1",
+            "VITE_SENTRY_DSN": "http://publickey@sentry.invalid/2",
             "RAILWAY_ENVIRONMENT_NAME": "staging",
             "RAILWAY_GIT_COMMIT_SHA": "0123abc",
             "ANTHROPIC_API_KEY": "sk-ant-unit-tests-only",
@@ -185,3 +191,12 @@ def test_sentry_sees_each_generation_but_never_the_manuscript(sent):
     # tests.fake_anthropic's default usage.
     assert (call["gen_ai.usage.input_tokens"], call["gen_ai.usage.output_tokens"]) == (100, 50)
     assert not [envelope for envelope in sent if MANUSCRIPT in envelope or REWRITE in envelope]
+
+
+def test_the_spas_sentry_tunnel_is_neither_traced_nor_logged(sent):
+    # Each browser envelope would otherwise cost a backend trace, the forward to Sentry included.
+    names = [span["name"] for batch in _items(sent, "span") for span in batch["items"]]
+    assert "/projects" in names
+    assert not [name for name in names if "/monitoring" in name or "/envelope/" in name]
+    logs = [log["body"] for batch in _items(sent, "log") for log in batch["items"]]
+    assert not [body for body in logs if "/envelope/" in body]

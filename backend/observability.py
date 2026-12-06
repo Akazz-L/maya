@@ -1,5 +1,6 @@
 import logging
 import os
+import re
 
 import sentry_sdk
 from sentry_sdk.integrations.logging import LoggingIntegration, ignore_logger
@@ -23,6 +24,9 @@ def init_sentry() -> None:
         release=os.getenv("RAILWAY_GIT_COMMIT_SHA"),
         # shortcut: traces every request, fine at today's traffic; lower it when the span quota binds.
         traces_sample_rate=1.0,
+        # The SPA's Sentry tunnel: a trace per forwarded envelope would be noise that doubles the span count.
+        # Matched on the name the request span starts with, the URL, before the route is known.
+        ignore_spans=[re.compile(r"(https?://[^/]+)?/monitoring")],
         # Manuscripts are private, so nothing that can carry a writer's text leaves for Sentry:
         # request bodies, prompts and completions, frame locals, SQL parameters.
         data_collection={
@@ -38,3 +42,5 @@ def init_sentry() -> None:
     )
     # Request spans already record every request.
     ignore_logger("uvicorn.access")
+    # Only the SPA's Sentry tunnel uses httpx, which logs each envelope it forwards at INFO.
+    ignore_logger("httpx")
