@@ -59,8 +59,7 @@ export function ProjectsScreen() {
 
   const submitNew = (e: FormEvent) => {
     e.preventDefault();
-    const trimmed = name.trim();
-    if (trimmed) create.mutate(trimmed, { onSuccess: (res) => navigate(`/p/${res.project_id}`) });
+    create.mutate(name.trim(), { onSuccess: (res) => navigate(`/p/${res.project_id}`) });
   };
 
   return (
@@ -80,12 +79,12 @@ export function ProjectsScreen() {
             </label>
             <Input
               id="new-project"
-              placeholder="Name a new project"
+              placeholder="Name a new project (optional)"
               value={name}
               onChange={(e) => setName(e.target.value)}
               aria-invalid={create.isError || undefined}
             />
-            <Button type="submit" size="lg" disabled={create.isPending || !name.trim()}>
+            <Button type="submit" size="lg" disabled={create.isPending}>
               {create.isPending ? <Spinner /> : <Plus aria-hidden />}
               <span className="hidden sm:inline">Create project</span>
               <span className="sm:hidden">Create</span>
@@ -117,8 +116,8 @@ export function ProjectsScreen() {
           ) : projects.data.length === 0 ? (
             <Notice>
               <EmptyState icon={<BookOpen />} title="No projects yet">
-                Name your first one above. It starts with a story bible, ready for your characters
-                and world.
+                Name your first one above, or leave the name empty. It starts with a story bible,
+                ready for your characters and world.
               </EmptyState>
             </Notice>
           ) : (

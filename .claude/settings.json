@@ -18,6 +18,8 @@
       "Edit(/alembic/versions/0006_summary_edited.py)",
       "Edit(/alembic/versions/0007_story_digest.py)",
       "Edit(/alembic/versions/0008_clerk_auth.py)",
+      "Edit(/alembic/versions/0009_timestamps_not_null.py)",
+      "Edit(/alembic/versions/0010_billing.py)",
       "Bash(git push --force*)",
       "Bash(git push -f*)",
       "Bash(git reset --hard*)",
