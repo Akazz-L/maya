@@ -25,7 +25,11 @@ def _identity(dsn: Dsn) -> tuple[str, str, str, str, str]:
 
 
 async def _read_capped(request: Request) -> bytes:
-    if int(request.headers.get("content-length") or 0) > MAX_ENVELOPE_BYTES:
+    try:
+        declared = int(request.headers.get("content-length") or 0)
+    except ValueError:
+        raise HTTPException(status_code=400) from None
+    if declared > MAX_ENVELOPE_BYTES:
         raise HTTPException(status_code=413)
     body = bytearray()
     async for chunk in request.stream():
@@ -47,10 +51,12 @@ async def tunnel(request: Request) -> Response:
     if allowed is None:
         raise HTTPException(status_code=404)
     body = await _read_capped(request)
+    end = body.find(b"\n")
     try:
-        header = json.loads(body.split(b"\n", 1)[0])
+        header = json.loads(body if end < 0 else body[:end])
         dsn = Dsn(header["dsn"])
-    except (ValueError, TypeError, KeyError, BadDsn):
+    # RecursionError: a deeply nested header, which would otherwise be a 500 reported to the backend's Sentry.
+    except (ValueError, TypeError, KeyError, BadDsn, RecursionError):
         raise HTTPException(status_code=400, detail="Not a Sentry envelope for this app.")
     if _identity(dsn) != _identity(allowed):
         raise HTTPException(status_code=403, detail="Envelope is for another Sentry project.")

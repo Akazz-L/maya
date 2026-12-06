@@ -42,5 +42,6 @@ def init_sentry() -> None:
     )
     # Request spans already record every request.
     ignore_logger("uvicorn.access")
-    # Only the SPA's Sentry tunnel uses httpx, which logs each envelope it forwards at INFO.
+    # httpx logs each request at INFO: every envelope the SPA's tunnel forwards, and Clerk's and
+    # Stripe's API calls, whose spans already record them. Anthropic logs under httpx2 and still reaches Sentry.
     ignore_logger("httpx")

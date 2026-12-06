@@ -65,7 +65,15 @@ async def test_an_envelope_for_another_project_is_refused_and_not_forwarded(
 
 @pytest.mark.parametrize(
     "body",
-    [b"", b"not json\n{}", b'{"event_id": "1"}\n{}', b"[1]\n{}", b'{"dsn": "nonsense"}\n{}'],
+    [
+        b"",
+        b"not json\n{}",
+        b'{"event_id": "1"}\n{}',
+        b"[1]\n{}",
+        b'{"dsn": "nonsense"}\n{}',
+        # Nested past the JSON parser's recursion limit.
+        b"[" * 100_000 + b"\n{}",
+    ],
 )
 async def test_a_body_that_is_not_an_envelope_is_refused(api_client, sentry, body):
     r = await api_client.post("/monitoring", content=body)
