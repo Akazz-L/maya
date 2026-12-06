@@ -199,19 +199,16 @@ async def create_project(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    # A blank name is generated, so a lost race for it retries with the next free one.
-    name = body.name
-    for _ in range(1 if name else 3):
-        name = body.name or await _untitled_name(db, current_user.id)
-        project = Project(user_id=current_user.id, name=name)
-        db.add(project)
-        try:
-            await db.flush()
-            break
-        except IntegrityError:
-            await db.rollback()
-    else:
-        raise HTTPException(status.HTTP_409_CONFLICT, f'You already have a project named "{name}"')
+    name = body.name or await _untitled_name(db, current_user.id)
+    project = Project(user_id=current_user.id, name=name)
+    db.add(project)
+    try:
+        await db.flush()
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, f'You already have a project named "{name}"'
+        ) from None
     # Every project opens on a story bible; seed it with the conventional headings.
     db.add(
         Document(
