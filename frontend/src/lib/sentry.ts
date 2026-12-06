@@ -22,6 +22,8 @@ export function beforeSendSpan(span: StreamedSpan): StreamedSpan {
 export function initSentry(dsn: string): void {
   Sentry.init({
     dsn,
+    // Ad blockers stop requests to Sentry's host, so envelopes go through the backend (backend/routes/monitoring.py).
+    tunnel: '/monitoring',
     // Defined in vite.config.ts from Railway's variable, as the backend reads it.
     environment: import.meta.env.RAILWAY_ENVIRONMENT_NAME as string,
     // INP spans name the element the writer interacted with.
