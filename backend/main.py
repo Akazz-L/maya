@@ -11,6 +11,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, StringConstraints
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.agents.reviewers import reviewer_options
@@ -174,7 +175,22 @@ def list_agents(current_user: User = Depends(get_current_user)):
 
 
 class ProjectCreateRequest(BaseModel):
-    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)]
+    name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=255)] = ""
+
+
+async def _untitled_name(db: AsyncSession, user_id) -> str:
+    """The first of "Untitled", "Untitled 1", "Untitled 2", ... this user has not taken."""
+    taken = set(
+        (
+            await db.execute(
+                select(Project.name).where(
+                    Project.user_id == user_id, Project.name.like("Untitled%")
+                )
+            )
+        ).scalars()
+    )
+    candidates = ("Untitled", *(f"Untitled {i}" for i in range(1, len(taken) + 1)))
+    return next(n for n in candidates if n not in taken)
 
 
 @app.post("/projects", status_code=status.HTTP_201_CREATED)
@@ -183,9 +199,19 @@ async def create_project(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    project = Project(user_id=current_user.id, name=body.name)
-    db.add(project)
-    await db.flush()
+    # A blank name is generated, so a lost race for it retries with the next free one.
+    name = body.name
+    for _ in range(1 if name else 3):
+        name = body.name or await _untitled_name(db, current_user.id)
+        project = Project(user_id=current_user.id, name=name)
+        db.add(project)
+        try:
+            await db.flush()
+            break
+        except IntegrityError:
+            await db.rollback()
+    else:
+        raise HTTPException(status.HTTP_409_CONFLICT, f'You already have a project named "{name}"')
     # Every project opens on a story bible; seed it with the conventional headings.
     db.add(
         Document(

@@ -33,7 +33,7 @@ erDiagram
     PROJECTS {
         uuid id PK
         uuid user_id FK "→ users.id, ON DELETE CASCADE"
-        string name
+        string name "unique per user"
         text bible_content "legacy, unused"
         text outline_content "legacy, unused"
         datetime created_at

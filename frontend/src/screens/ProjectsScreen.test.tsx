@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { ProjectsScreen } from './ProjectsScreen';
 
@@ -56,5 +57,15 @@ describe('ProjectsScreen', () => {
     mockApi([]);
     renderScreen();
     expect(await screen.findByText(/no projects yet/i)).toBeInTheDocument();
+  });
+
+  it('creates a project from an empty name and lets the server name it', async () => {
+    const fetch = mockApi([]);
+    renderScreen();
+    await userEvent.click(await screen.findByRole('button', { name: /create/i }));
+    await waitFor(() => {
+      const post = fetch.mock.calls.find(([, init]) => init?.method === 'POST');
+      expect(JSON.parse(String(post?.[1]?.body))).toEqual({ name: '' });
+    });
   });
 });

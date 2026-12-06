@@ -74,3 +74,24 @@ async def test_health_reports_the_deployed_version_and_commit(api_client, monkey
     resp = await api_client.get("/health")
     expected = tomllib.loads(Path("pyproject.toml").read_text())["project"]["version"]
     assert resp.json() == {"status": "ok", "version": expected, "commit": "abc1234"}
+
+
+@pytest.mark.asyncio
+async def test_a_project_without_a_name_is_called_untitled_then_numbered(api_client):
+    api_client.headers["Authorization"] = "Bearer user_untitled"
+    names = []
+    for body in ({}, {"name": "  "}, {"name": ""}):
+        resp = await api_client.post("/projects", json=body)
+        assert resp.status_code == 201
+        names.append(resp.json()["name"])
+    assert names == ["Untitled", "Untitled 1", "Untitled 2"]
+
+
+@pytest.mark.asyncio
+async def test_two_projects_cannot_share_a_name(api_client):
+    api_client.headers["Authorization"] = "Bearer user_dupes"
+    assert (await api_client.post("/projects", json={"name": "Novel"})).status_code == 201
+    assert (await api_client.post("/projects", json={"name": "Novel"})).status_code == 409
+    # Another writer may reuse the name.
+    api_client.headers["Authorization"] = "Bearer user_other_dupes"
+    assert (await api_client.post("/projects", json={"name": "Novel"})).status_code == 201
