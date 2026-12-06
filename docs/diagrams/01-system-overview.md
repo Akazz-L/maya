@@ -57,8 +57,8 @@ graph TB
     CSTORE --> DB
     CTX --> DB
     DB --> SQL
-    SPA -.->|"errors, page load traces"| SENTRY
-    server -.->|"errors, request traces, logs<br/>backend/observability.py"| SENTRY
+    SPA -.->|"errors, page load traces<br/>POST /monitoring, routes/monitoring.py"| server
+    server -.->|"errors, request traces, logs<br/>backend/observability.py<br/>and the SPA's envelopes, forwarded"| SENTRY
 
     classDef ext fill:#fff4e5,stroke:#d08770
     class ANTHROPIC,SQL ext
@@ -84,7 +84,7 @@ The two setups differ only in who serves the JavaScript.
 ```mermaid
 graph LR
     subgraph dev["make dev"]
-        B1["Browser<br/>localhost:5173"] -->|"/auth /projects /static"| V["Vite dev server<br/>proxy → :8000"]
+        B1["Browser<br/>localhost:5173"] -->|"API routes"| V["Vite dev server<br/>proxy → :8000"]
         V --> F1["FastAPI :8000"]
         B1 -->|"app JS, HMR"| V
     end
@@ -96,7 +96,7 @@ graph LR
     end
 ```
 
-In dev, `:5173` is the URL you want — `frontend/vite.config.ts` proxies `/auth`, `/me`, `/agents`, `/projects`, and `/static` to the backend, and `:8000` serves the API but not the dev UI.
+In dev, `:5173` is the URL you want — `frontend/vite.config.ts` proxies the paths in its `API_ROUTES` (`/me`, `/agents`, `/billing`, `/projects`, `/static`, `/monitoring`) to the backend, and `:8000` serves the API but not the dev UI.
 Set `BACKEND_PORT` to point the proxy somewhere other than `:8000`, which is how a second checkout runs alongside the first.
 
 In production the SPA catch-all in `main.py` is registered last, so it only handles GET paths that no API route or static mount claimed.
